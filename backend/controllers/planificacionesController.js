@@ -234,7 +234,8 @@ const SEMANA_SEPARA = 5
 //   - necesita_nueva = true → la semana SEMANA_SEPARA tiene todos los días completados.
 //   - casi_completo  = true → la semana SEMANA_VERDE tiene todos los días completados (y no la de separar).
 // Ambos comparan días completados (estado "completado") contra el total de días de la hoja.
-async function marcarNecesitaNueva(planes) {
+// `db` es inyectable (default: el cliente real) para poder testear con un stub sin pegarle a Supabase.
+export async function marcarNecesitaNueva(planes, db = supabase) {
   // Hoja activa por plan: hoja_activa_id o, en su defecto, la de mayor número.
   const conHoja = []
   for (const p of planes) {
@@ -255,12 +256,18 @@ async function marcarNecesitaNueva(planes) {
   const planIds = conHoja.map((c) => c.plan.id)
 
   // Días por hoja activa + sesiones completadas de esas hojas, en paralelo.
+  // Solo nos importan las semanas de corte (4 y 5) y solo de la hoja activa de cada plan:
+  // traer TODO el historial de sesiones completadas (como antes) escala mal y arriesga
+  // chocar con el límite de filas de PostgREST (1000 por defecto) a medida que crece la
+  // cantidad de alumnos/semanas, dejando afuera del cálculo a los planes con más historial.
   const [{ data: dias }, { data: sesiones }] = await Promise.all([
-    supabase.from("planificacion_dias").select("id, hoja_id").in("hoja_id", hojaIds),
-    supabase
+    db.from("planificacion_dias").select("id, hoja_id").in("hoja_id", hojaIds),
+    db
       .from("entrenamiento_sesiones")
       .select("planificacion_id, hoja_id, dia_id, semana, estado")
       .in("planificacion_id", planIds)
+      .in("hoja_id", hojaIds)
+      .in("semana", [SEMANA_VERDE, SEMANA_SEPARA])
       .eq("estado", "completado"),
   ])
 
