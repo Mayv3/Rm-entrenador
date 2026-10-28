@@ -93,12 +93,18 @@ export function DayBlock({
     })
   }, [dia.ejercicios])
 
+  const esAerobicoGuardado = (ej: PlanEjercicio) => localData[ej.id]?.es_aerobico ?? ej.es_aerobico ?? false
+
+  // Elegir un orden ocupado intercambia los ejercicios, salvo aeróbico → aeróbico:
+  // ahí comparten el orden y forman un bloque que el alumno tilda de una sola vez.
   const handleOrdenChange = (planEjId: number, orden: number) => {
     const actual = orderedEjs.find((ej) => ej.id === planEjId)
     if (!actual || actual.orden === orden) return
-    const intercambiado = orderedEjs.find((ej) =>
+    const ocupantes = orderedEjs.filter((ej) =>
       ej.id !== planEjId && !esActivador(localData[ej.id]?.categoria ?? ej.categoria) && ej.orden === orden
     )
+    const uneBloque = esAerobicoGuardado(actual) && ocupantes.some(esAerobicoGuardado)
+    const intercambiado = uneBloque ? undefined : ocupantes[0]
 
     setOrderedEjs((prev) => prev
       .map((ej) => {
@@ -250,10 +256,16 @@ export function DayBlock({
   const setPendingOrden = (tempId: string, orden: number) => {
     const actual = pending.find((p) => p.tempId === tempId)
     if (!actual || actual.orden === orden) return
-    const pendingIntercambiado = pending.find((p) => p.tempId !== tempId && p.orden === orden)
-    const savedIntercambiado = orderedEjs.find((ej) =>
+    const pendingOcupante = pending.find((p) => p.tempId !== tempId && p.orden === orden)
+    const savedOcupante = orderedEjs.find((ej) =>
       !esActivador(localData[ej.id]?.categoria ?? ej.categoria) && ej.orden === orden
     )
+    const uneBloque = actual.es_aerobico && (
+      pending.some((p) => p.tempId !== tempId && !esActivador(p.categoria) && p.orden === orden && p.es_aerobico) ||
+      orderedEjs.some((ej) => !esActivador(localData[ej.id]?.categoria ?? ej.categoria) && ej.orden === orden && esAerobicoGuardado(ej))
+    )
+    const pendingIntercambiado = uneBloque ? undefined : pendingOcupante
+    const savedIntercambiado = uneBloque ? undefined : savedOcupante
 
     onPendingChange(pending.map((p) => {
       if (p.tempId === tempId) return { ...p, orden }
@@ -272,17 +284,27 @@ export function DayBlock({
     return a.orden - b.orden
   })
 
+  // Renumera 1, 2, 3...; los aeróbicos que comparten orden (bloque) reciben el mismo número.
   const normalizarOrden = () => {
+    const numeroPorBloque = new Map<number, number>()
+    let siguiente = 0
+    const numerar = (orden: number, aerobico: boolean) => {
+      if (!aerobico) return siguiente++
+      if (!numeroPorBloque.has(orden)) numeroPorBloque.set(orden, siguiente++)
+      return numeroPorBloque.get(orden)!
+    }
+
     const regulares = displayEjs.filter((ej) => !esActivador(localData[ej.id]?.categoria ?? ej.categoria))
-    const nuevoOrden = new Map(regulares.map((ej, index) => [ej.id, index]))
+    const nuevoOrden = new Map(regulares.map((ej) => [ej.id, numerar(ej.orden, esAerobicoGuardado(ej))]))
     setOrderedEjs((prev) => prev.map((ej) => ({ ...ej, orden: nuevoOrden.get(ej.id) ?? ej.orden })))
-    regulares.forEach((ej, index) => {
-      if (ej.orden !== index) onOrderChange(ej.id, index)
+    regulares.forEach((ej) => {
+      const orden = nuevoOrden.get(ej.id)!
+      if (ej.orden !== orden) onOrderChange(ej.id, orden)
     })
 
     const pendientesRegulares = pending.filter((p) => !esActivador(p.categoria))
     if (pendientesRegulares.length > 0) {
-      const pendingOrden = new Map(pendientesRegulares.map((p, index) => [p.tempId, regulares.length + index]))
+      const pendingOrden = new Map(pendientesRegulares.map((p) => [p.tempId, numerar(p.orden, p.es_aerobico)]))
       onPendingChange(pending.map((p) => ({ ...p, orden: pendingOrden.get(p.tempId) ?? p.orden })))
     }
   }
@@ -294,6 +316,17 @@ export function DayBlock({
     ]
     return { orden, label: nombres.length ? `${orden + 1} - ${nombres.join(", ")}` : `${orden + 1} - Sin asignar` }
   })
+
+  // Órdenes con 2+ aeróbicos: en el portal el alumno los ve como un solo bloque.
+  const ordenesEnBloque = (() => {
+    const conteo = new Map<number, number>()
+    const sumar = (orden: number) => conteo.set(orden, (conteo.get(orden) ?? 0) + 1)
+    orderedEjs
+      .filter((ej) => !esActivador(localData[ej.id]?.categoria ?? ej.categoria) && esAerobicoGuardado(ej))
+      .forEach((ej) => sumar(ej.orden))
+    pending.filter((p) => !esActivador(p.categoria) && p.es_aerobico).forEach((p) => sumar(p.orden))
+    return new Set([...conteo].filter(([, n]) => n >= 2).map(([orden]) => orden))
+  })()
 
   const allAerobico = totalCount > 0 &&
     orderedEjs.every((e) => localData[e.id]?.es_aerobico ?? e.es_aerobico ?? false) &&
@@ -437,6 +470,7 @@ export function DayBlock({
                         onOrdenChange={handleOrdenChange}
                         orderOptions={orderOptions}
                         showOrder={!esActivador(localData[ej.id]?.categoria ?? ej.categoria)}
+                        enBloque={!esActivador(localData[ej.id]?.categoria ?? ej.categoria) && esAerobicoGuardado(ej) && ordenesEnBloque.has(ej.orden)}
                       />
                     ))}
 
@@ -467,6 +501,7 @@ export function DayBlock({
                               </a>
                             )}
                             <span className={nombreEjClass(p.ejercicio.nombre)} title={p.ejercicio.nombre}>{p.ejercicio.nombre}</span>
+                            {!esActivador(p.categoria) && p.es_aerobico && ordenesEnBloque.has(p.orden) && <BloqueBadge />}
                           </div>
                         </td>
                         <td className="px-1 py-1.5 text-center">
@@ -557,7 +592,7 @@ export function DayBlock({
 
 function ExerciseRow({
   ej, localData, onSemanaChange, onCategoriaChange, onNotasProfesorChange, onSeriesChange, onEsAerobicoChange, onDelete, onReplace,
-  onOrdenChange, orderOptions, showOrder,
+  onOrdenChange, orderOptions, showOrder, enBloque,
 }: {
   ej: PlanEjercicio
   localData: Record<number, EjercicioLocal>
@@ -571,6 +606,7 @@ function ExerciseRow({
   onOrdenChange: (planEjId: number, orden: number) => void
   orderOptions: OrderOption[]
   showOrder: boolean
+  enBloque: boolean
 }) {
   const local = localData[ej.id]
   const categoria = local?.categoria ?? ej.categoria
@@ -606,6 +642,7 @@ function ExerciseRow({
             </a>
           )}
           <span className={nombreEjClass(ej.ejercicios.nombre)} title={ej.ejercicios.nombre}>{ej.ejercicios.nombre}</span>
+          {enBloque && <BloqueBadge />}
         </div>
       </td>
       <td className="px-1 py-1.5 text-center">
@@ -688,6 +725,15 @@ function SeriesSelect({
         ))}
       </SelectContent>
     </Select>
+  )
+}
+
+// Aeróbico que comparte orden con otros aeróbicos: el alumno lo tilda junto con ellos.
+function BloqueBadge() {
+  return (
+    <span className="shrink-0 rounded-sm bg-sky-500/15 px-1 text-[10px] font-semibold uppercase text-sky-600 dark:text-sky-400" title="Bloque aeróbico: el alumno lo marca de una vez">
+      Bloque
+    </span>
   )
 }
 

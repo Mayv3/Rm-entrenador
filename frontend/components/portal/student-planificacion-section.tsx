@@ -533,6 +533,20 @@ export function StudentPlanificacionSection({
     [diaSeleccionado]
   )
 
+  // Bloques aeróbicos: 2+ aeróbicos con el mismo orden se muestran en una sola tarjeta
+  // con un único tilde. Cada ejercicio sigue guardando su propio registro.
+  const bloquesAerobicos = useMemo(() => {
+    const porOrden = new Map<number, PlanEjercicioPortal[]>()
+    ejerciciosDelDia
+      .filter((e) => e.es_aerobico)
+      .forEach((e) => porOrden.set(e.orden ?? 0, [...(porOrden.get(e.orden ?? 0) ?? []), e]))
+    const porEjId = new Map<number, PlanEjercicioPortal[]>()
+    porOrden.forEach((bloque) => {
+      if (bloque.length >= 2) bloque.forEach((e) => porEjId.set(e.id, bloque))
+    })
+    return porEjId
+  }, [ejerciciosDelDia])
+
   // Cantidad de series por ejercicio (la define el profesor; default 3)
   const ejerciciosDelDiaRef = useRef(ejerciciosDelDia)
   ejerciciosDelDiaRef.current = ejerciciosDelDia
@@ -1601,16 +1615,20 @@ export function StudentPlanificacionSection({
   }
 
   // Aeróbico: checkbox único "lo hice" — sin series, sin peso/reps/rpe.
-  const handleToggleHecho = (planEjId: number) => {
+  // Un bloque aeróbico pasa todos sus ids: si falta alguno se marcan todos; si estaban todos, se desmarcan.
+  const handleToggleHecho = (planEjIds: number[]) => {
     userEditedDayRef.current = `${diaSeleccionado?.id}-${semanaSeleccionada}`
     isDirty.current = true
-    dirtyEjIds.current.add(planEjId)
-    if (saveIsPendingRef.current) dirtyDuringSaveRef.current.add(planEjId)
     setSaveMessage("")
     setSavedSuccess(false)
 
-    const old = registrosFormRef.current[planEjId] ?? EMPTY_FORM_ROW(getSeriesCount(planEjId))
-    const updated = { ...registrosFormRef.current, [planEjId]: { ...old, hecho: !old.hecho } }
+    const hecho = !planEjIds.every((id) => !!registrosFormRef.current[id]?.hecho)
+    const updated = { ...registrosFormRef.current }
+    planEjIds.forEach((id) => {
+      updated[id] = { ...(updated[id] ?? EMPTY_FORM_ROW(getSeriesCount(id))), hecho }
+      dirtyEjIds.current.add(id)
+      if (saveIsPendingRef.current) dirtyDuringSaveRef.current.add(id)
+    })
     registrosFormRef.current = updated
     setRegistrosForm(updated)
     persistFormLocal(updated, saltadoEjIds)
@@ -1672,21 +1690,26 @@ export function StudentPlanificacionSection({
     if (saveIsPendingRef.current) dirtyDuringSaveRef.current.add(planEjId)
   }
 
-  const handleToggleSkip = (planEjId: number) => {
+  // Un bloque aeróbico pasa todos sus ids: si estaban todos salteados se reanudan, si no se saltean todos.
+  const handleToggleSkip = (planEjIds: number[]) => {
     isDirty.current = true
     setSaveMessage("")
     setSavedSuccess(false)
     const newSaltados = new Set(saltadoEjIds)
-    if (newSaltados.has(planEjId)) newSaltados.delete(planEjId)
-    else newSaltados.add(planEjId)
+    const reanudar = planEjIds.every((id) => newSaltados.has(id))
+    const updatedSkip = { ...registrosFormRef.current }
+    planEjIds.forEach((id) => {
+      if (reanudar) newSaltados.delete(id)
+      else newSaltados.add(id)
+      updatedSkip[id] = EMPTY_FORM_ROW(getSeriesCount(id))
+      dirtyEjIds.current.add(id)
+      if (saveIsPendingRef.current) dirtyDuringSaveRef.current.add(id)
+    })
     setSaltadoEjIds(newSaltados)
-    const updatedSkip = { ...registrosFormRef.current, [planEjId]: EMPTY_FORM_ROW(getSeriesCount(planEjId)) }
     registrosFormRef.current = updatedSkip
     setRegistrosForm(updatedSkip)
     persistFormLocal(updatedSkip, newSaltados)
-    dirtyEjIds.current.add(planEjId)
     silentSaveRef.current = true
-    if (saveIsPendingRef.current) dirtyDuringSaveRef.current.add(planEjId)
     flushSave()
   }
 
@@ -2269,6 +2292,134 @@ export function StudentPlanificacionSection({
           ) : (
             <div className={esNico ? "space-y-4" : "space-y-6"}>
               {ejerciciosDelDia.map((ej) => {
+            const bloque = bloquesAerobicos.get(ej.id)
+            if (bloque) {
+              // La tarjeta del bloque se dibuja en su primer ejercicio; el resto ya va adentro.
+              if (bloque[0].id !== ej.id) return null
+              const bloqueIds = bloque.map((b) => b.id)
+              const bloqueHecho = bloque.every((b) => !!registrosForm[b.id]?.hecho)
+              const bloqueSaltado = bloque.every((b) => saltadoEjIds.has(b.id))
+              return (
+                <div
+                  key={`bloque-${ej.id}`}
+                  data-ej-id={ej.id}
+                  ref={(el) => { if (el) bloqueIds.forEach((id) => exerciseCardRefs.current.set(id, el)) }}
+                  className={`rounded-2xl bg-card/50 dark:bg-white/[0.02] overflow-hidden transition-all duration-200 ${bloqueSaltado ? "opacity-60" : ""}`}
+                >
+                  <div className="relative flex items-center gap-2 px-4 py-3 bg-primary/10 dark:bg-primary/[0.12]">
+                    <p className="flex-1 min-w-0 text-[17px] font-bold leading-tight text-primary">Bloque aeróbico</p>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-sky-600 dark:text-sky-400 flex-shrink-0">
+                      <Activity className="h-3 w-3" />
+                      {bloque.length} ejercicios
+                    </span>
+                    {!previewPlan && <CardSaveBar ejId={ej.id} />}
+                  </div>
+
+                  <div className="divide-y divide-border dark:divide-white/[0.06]">
+                    {bloque.map((b) => {
+                      const semana = b.semanas.find((s) => s.semana === semanaSeleccionada)
+                      // Dosis/RPE heredan de la semana impar previa (bloques de 2); la nota no.
+                      const semanaPrev = semanaSeleccionada != null && semanaSeleccionada % 2 === 0
+                        ? b.semanas.find((s) => s.semana === semanaSeleccionada - 1)
+                        : undefined
+                      const dosis = semana?.dosis ?? semanaPrev?.dosis ?? null
+                      const rpe = semana?.rpe ?? semanaPrev?.rpe ?? null
+                      const nota = semana?.notas_profesor ?? null
+                      return (
+                        <div key={b.id} className="px-4 py-3 space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <p className="flex-1 min-w-0 text-base font-bold text-foreground dark:text-white leading-tight">
+                              {b.ejercicios?.nombre ?? "Ejercicio"}
+                            </p>
+                            {b.ejercicios?.video_url && (
+                              <button
+                                onClick={() => setVideoModal({ nombre: b.ejercicios!.nombre, url: b.ejercicios!.video_url! })}
+                                className="h-8 w-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center flex-shrink-0 shadow-sm transition-opacity hover:opacity-80"
+                              >
+                                <Play className="h-3.5 w-3.5" fill="currentColor" />
+                              </button>
+                            )}
+                          </div>
+                          {(dosis || typeof rpe === "number") && (
+                            <div className="flex items-center gap-4 text-sm">
+                              <span className="flex items-center gap-1 text-muted-foreground dark:text-zinc-400">
+                                <Repeat className="h-3.5 w-3.5" />
+                                <span className="font-bold text-foreground dark:text-white">{dosis ?? "—"}</span>
+                              </span>
+                              {typeof rpe === "number" && (
+                                <span className="flex items-center gap-1 text-muted-foreground dark:text-zinc-400">
+                                  <Flame className="h-3.5 w-3.5" />
+                                  RPE <span className={`font-bold ${rpeColorClass(rpe)}`}>{rpe}</span>
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {nota && (
+                            <div className="rounded-xl border border-violet-400 dark:border-violet-500/20 bg-violet-100 dark:bg-violet-500/[0.08] px-3 py-2">
+                              <p className="text-xs font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-400 mb-1">Nota del profesor · Semana {semanaSeleccionada}</p>
+                              <p className="text-sm text-foreground dark:text-zinc-200 whitespace-pre-wrap">{nota}</p>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  {!previewPlan && (
+                    <div className="px-3.5 pt-1 pb-4">
+                      <label
+                        className={`w-full flex items-center gap-3 rounded-2xl border-2 px-4 py-4 transition-colors active:scale-[0.99] cursor-pointer ${
+                          bloqueHecho
+                            ? "border-[var(--primary-color)]/60 bg-[var(--primary-color)]/[0.08] text-[var(--primary-color)] dark:text-[var(--primary-color)]"
+                            : "border-border dark:border-white/[0.1] bg-muted/30 dark:bg-white/[0.02] text-muted-foreground dark:text-zinc-400"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={bloqueHecho}
+                          onChange={() => handleToggleHecho(bloqueIds)}
+                          className="sr-only"
+                        />
+                        <span
+                          className={`h-7 w-7 rounded-lg border-2 flex items-center justify-center flex-shrink-0 ${
+                            bloqueHecho ? "border-[var(--primary-color)] bg-[var(--primary-color)] text-white" : "border-border dark:border-white/[0.25]"
+                          }`}
+                        >
+                          {bloqueHecho && <CheckCircle2 className="h-5 w-5" />}
+                        </span>
+                        <span className="text-base font-bold">{bloqueHecho ? "Hice el bloque" : "Marcar bloque como hecho"}</span>
+                      </label>
+                    </div>
+                  )}
+
+                  {!previewPlan && (
+                    bloqueSaltado ? (
+                      <button
+                        onClick={() => handleToggleSkip(bloqueIds)}
+                        className="w-full flex items-center justify-center gap-2 px-4 py-3.5 border-t border-amber-500/30 bg-amber-500/15 text-base font-bold text-amber-500 dark:text-amber-400 transition-colors active:scale-[0.99]"
+                      >
+                        <SkipForward className="h-5 w-5" />
+                        Saltado
+                      </button>
+                    ) : bloqueHecho ? (
+                      <div className="flex items-center justify-center gap-2 px-4 py-3.5 border-t border-[var(--primary-color)]/30 bg-[var(--primary-color)]/15 text-base font-bold text-[var(--primary-color)] dark:text-[var(--primary-color)]">
+                        <CheckCircle2 className="h-5 w-5" />
+                        Completado
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => handleToggleSkip(bloqueIds)}
+                        className="w-full flex items-center justify-center gap-2 px-4 py-3.5 border-t border-border dark:border-white/[0.07] bg-transparent text-base font-bold text-muted-foreground transition-colors active:scale-[0.99] hover:bg-amber-500/5 hover:text-amber-500 dark:hover:text-amber-400"
+                      >
+                        <SkipForward className="h-5 w-5" />
+                        Saltar bloque
+                      </button>
+                    )
+                  )}
+                </div>
+              )
+            }
+
             const semanaPlan = ej.semanas.find((s) => s.semana === semanaSeleccionada)
             const semanaPlanPrev = semanaSeleccionada != null && semanaSeleccionada % 2 === 0
               ? ej.semanas.find((s) => s.semana === semanaSeleccionada - 1)
@@ -2403,7 +2554,7 @@ export function StudentPlanificacionSection({
                       <input
                         type="checkbox"
                         checked={!!row.hecho}
-                        onChange={() => handleToggleHecho(ej.id)}
+                        onChange={() => handleToggleHecho([ej.id])}
                         className="sr-only"
                       />
                       <span
@@ -2565,7 +2716,7 @@ export function StudentPlanificacionSection({
                 {!previewPlan && (
                   esSaltado ? (
                     <button
-                      onClick={() => handleToggleSkip(ej.id)}
+                      onClick={() => handleToggleSkip([ej.id])}
                       className="w-full flex items-center justify-center gap-2 px-4 py-3.5 border-t border-amber-500/30 bg-amber-500/15 text-base font-bold text-amber-500 dark:text-amber-400 transition-colors active:scale-[0.99]"
                     >
                       <SkipForward className="h-5 w-5" />
@@ -2578,7 +2729,7 @@ export function StudentPlanificacionSection({
                     </div>
                   ) : (
                     <button
-                      onClick={() => handleToggleSkip(ej.id)}
+                      onClick={() => handleToggleSkip([ej.id])}
                       className="w-full flex items-center justify-center gap-2 px-4 py-3.5 border-t border-border dark:border-white/[0.07] bg-transparent text-base font-bold text-muted-foreground transition-colors active:scale-[0.99] hover:bg-amber-500/5 hover:text-amber-500 dark:hover:text-amber-400"
                     >
                       <SkipForward className="h-5 w-5" />
@@ -2829,7 +2980,7 @@ export function StudentPlanificacionSection({
                 {!previewPlan && (
                   esSaltado ? (
                     <button
-                      onClick={() => handleToggleSkip(ej.id)}
+                      onClick={() => handleToggleSkip([ej.id])}
                       className="w-full flex items-center justify-center gap-2 px-4 py-3.5 border-t border-amber-500/30 bg-amber-500/15 text-base font-bold text-amber-500 dark:text-amber-400 transition-colors active:scale-[0.99]"
                     >
                       <SkipForward className="h-5 w-5" />
@@ -2842,7 +2993,7 @@ export function StudentPlanificacionSection({
                     </div>
                   ) : (
                     <button
-                      onClick={() => handleToggleSkip(ej.id)}
+                      onClick={() => handleToggleSkip([ej.id])}
                       className="w-full flex items-center justify-center gap-2 px-4 py-3.5 border-t border-border dark:border-white/[0.07] bg-transparent text-base font-bold text-muted-foreground transition-colors active:scale-[0.99] hover:bg-amber-500/5 hover:text-amber-500 dark:hover:text-amber-400"
                     >
                       <SkipForward className="h-5 w-5" />
