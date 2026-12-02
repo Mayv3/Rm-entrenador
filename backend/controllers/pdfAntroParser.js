@@ -130,6 +130,18 @@ function med1(row) {
   return { actual: valAt(row, COL.actual), anterior: null, diferencia: null, scoreZ: null };
 }
 
+// El gráfico de torta de la página 2 repite los labels ("Masa Ósea", etc.) y,
+// según cómo caigan las porciones, alguno puede quedar en x < 200 y ganarle a
+// la fila real de la tabla. Elegimos la fila que además tenga el kg actual.
+function getMasaRow(rows, fieldName) {
+  const candidates = rows.filter(row =>
+    row.some(it => it.x < 200 && it.text.includes(fieldName))
+  );
+  return candidates.find(row => valAt(row, MASA_COL.kgActual) !== null)
+    ?? candidates[0]
+    ?? [];
+}
+
 // La diferencia de masa puede estar 1px por encima del label en el PDF
 function masa(row, rows) {
   const labelY = row[0]?.y ?? 0;
@@ -242,11 +254,11 @@ export async function parseAntropometriaPdf(buffer) {
     },
 
     masas: {
-      adiposa:  masa(getRow(rows, "Masa Adiposa"),      rows),
-      muscular: masa(getRow(rows, "Masa Muscular"),     rows),
-      residual: masa(getRow(rows, "Masa Residual"),     rows),
-      osea:     masa(getRow(rows, "Masa Ósea"),         rows),
-      piel:     masa(getRow(rows, "Masa de la Piel"),   rows),
+      adiposa:  masa(getMasaRow(rows, "Masa Adiposa"),    rows),
+      muscular: masa(getMasaRow(rows, "Masa Muscular"),   rows),
+      residual: masa(getMasaRow(rows, "Masa Residual"),   rows),
+      osea:     masa(getMasaRow(rows, "Masa Ósea"),       rows),
+      piel:     masa(getMasaRow(rows, "Masa de la Piel"), rows),
     },
 
     indices: {
