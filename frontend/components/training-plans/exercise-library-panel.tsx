@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { TipoEjercicioSelect } from "./tipo-ejercicio-select"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { DeleteExerciseDialog } from "./delete-exercise-dialog"
 import { queryKeys } from "@/lib/query-keys"
 import { Search, Plus, Loader2, Dumbbell, ChevronDown, ChevronUp, X, Pencil, Trash2, Youtube } from "lucide-react"
 import type { Ejercicio } from "@/types/planificaciones"
@@ -37,7 +37,6 @@ export function ExerciseLibraryPanel({ onSelect, selectedDayName }: ExerciseLibr
 
   // Delete state
   const [deletingEj, setDeletingEj] = useState<Ejercicio | null>(null)
-  const [deleting, setDeleting] = useState(false)
 
   const { data: ejercicios = [] } = useQuery<Ejercicio[]>({
     queryKey: queryKeys.ejercicios,
@@ -108,20 +107,6 @@ export function ExerciseLibraryPanel({ onSelect, selectedDayName }: ExerciseLibr
       console.error(err)
     } finally {
       setSaving(false)
-    }
-  }
-
-  const handleDelete = async () => {
-    if (!deletingEj) return
-    setDeleting(true)
-    try {
-      await axios.delete(`${process.env.NEXT_PUBLIC_URL_BACKEND}/ejercicios/${deletingEj.id}`)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.ejercicios })
-      setDeletingEj(null)
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setDeleting(false)
     }
   }
 
@@ -274,23 +259,7 @@ export function ExerciseLibraryPanel({ onSelect, selectedDayName }: ExerciseLibr
       </Sheet>
 
       {/* Dialog: confirmar eliminación */}
-      <Dialog open={!!deletingEj} onOpenChange={(open) => { if (!open) setDeletingEj(null) }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Eliminar ejercicio</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            ¿Seguro que querés eliminar <span className="font-medium text-foreground">{deletingEj?.nombre}</span>? Se eliminará de todos los días y planificaciones donde esté asignado.
-          </p>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setDeletingEj(null)}>Cancelar</Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
-              {deleting && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
-              Eliminar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteExerciseDialog ejercicio={deletingEj} onClose={() => setDeletingEj(null)} />
     </>
   )
 }

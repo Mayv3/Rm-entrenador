@@ -3,12 +3,13 @@
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import axios from "axios"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { queryKeys } from "@/lib/query-keys"
 import { TipoEjercicioSelect } from "./tipo-ejercicio-select"
+import { DeleteExerciseDialog } from "./delete-exercise-dialog"
 import { Search, Plus, Loader2, Pencil, Trash2, Youtube, Check, X, Dumbbell } from "lucide-react"
 import type { Ejercicio } from "@/types/planificaciones"
 
@@ -30,7 +31,6 @@ export function ExerciseListDialog({ open, onOpenChange, planId }: ExerciseListD
   const [createForm, setCreateForm] = useState(emptyForm)
   const [creating, setCreating] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<Ejercicio | null>(null)
-  const [deleting, setDeleting] = useState(false)
   const [errorMsg, setErrorMsg] = useState("")
 
   const { data: ejercicios = [], isLoading } = useQuery<Ejercicio[]>({
@@ -103,23 +103,6 @@ export function ExerciseListDialog({ open, onOpenChange, planId }: ExerciseListD
       setErrorMsg("No se pudo crear el ejercicio.")
     } finally {
       setCreating(false)
-    }
-  }
-
-  const handleDelete = async () => {
-    if (!confirmDelete) return
-    setDeleting(true)
-    setErrorMsg("")
-    try {
-      await axios.delete(`${process.env.NEXT_PUBLIC_URL_BACKEND}/ejercicios/${confirmDelete.id}`)
-      invalidate()
-      setConfirmDelete(null)
-    } catch (err) {
-      console.error(err)
-      setErrorMsg("No se pudo eliminar (puede estar en uso en un plan).")
-      setConfirmDelete(null)
-    } finally {
-      setDeleting(false)
     }
   }
 
@@ -288,22 +271,7 @@ export function ExerciseListDialog({ open, onOpenChange, planId }: ExerciseListD
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!confirmDelete} onOpenChange={(o) => { if (!o) setConfirmDelete(null) }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Eliminar ejercicio</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            ¿Eliminar <span className="font-medium text-foreground">{confirmDelete?.nombre}</span> de la librería? Si está usado en algún plan, no se podrá borrar.
-          </p>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setConfirmDelete(null)}>Cancelar</Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
-              {deleting && <Loader2 className="h-4 w-4 mr-1 animate-spin" />} Eliminar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteExerciseDialog ejercicio={confirmDelete} onClose={() => setConfirmDelete(null)} />
     </>
   )
 }

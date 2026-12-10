@@ -8,7 +8,7 @@ import { enviarRecordatoriosVencidos, previewRecordatoriosVencidos, sendTestAPIM
 import { getPlanes, addPlan, updatePlan, deletePlan } from "./controllers/planesController.js";
 import { getServicios, addServicio, updateServicio, deleteServicio } from "./controllers/serviciosController.js";
 import {
-  getEjercicios, createEjercicio, updateEjercicio, deleteEjercicio,
+  getEjercicios, createEjercicio, updateEjercicio, deleteEjercicio, getUsoEjercicio, archivarEjercicio, reemplazarEjercicio,
   getTiposEjercicio, createTipoEjercicio, updateTipoEjercicio, deleteTipoEjercicio,
   getPlanificaciones, getPlanificacionesByAlumno, getPlanificacionById,
   createPlanificacion, updatePlanificacion, deletePlanificacion,
@@ -134,6 +134,9 @@ app.get("/ejercicios", getEjercicios);
 app.post("/ejercicios", createEjercicio);
 app.put("/ejercicios/:id", updateEjercicio);
 app.delete("/ejercicios/:id", deleteEjercicio);
+app.get("/ejercicios/:id/uso", getUsoEjercicio);
+app.post("/ejercicios/:id/archivar", archivarEjercicio);
+app.post("/ejercicios/:id/reemplazar", reemplazarEjercicio);
 
 // Tipos de ejercicio (grupos musculares)
 app.get("/tipos-ejercicio", getTiposEjercicio);

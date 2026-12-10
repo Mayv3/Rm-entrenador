@@ -6,6 +6,7 @@ export interface Ejercicio {
   grupo_muscular: string | null
   video_url: string | null
   es_base: boolean
+  archivado?: boolean
 }
 
 export interface TipoEjercicio {

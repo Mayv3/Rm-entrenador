@@ -27,6 +27,7 @@ export async function getEjercicios(req, res) {
   const { data, error } = await supabase
     .from("ejercicios")
     .select("*")
+    .eq("archivado", false)
     .order("nombre", { ascending: true });
   if (error) return res.status(500).json({ error: error.message });
   cache.set(KEYS.ejercicios, data)
@@ -65,15 +66,79 @@ export async function updateEjercicio(req, res) {
   res.json(data);
 }
 
+// Uso de un ejercicio: { planificaciones, asignaciones, registros, plantillas }
+async function fetchUsoEjercicio(id) {
+  const { data, error } = await supabase.rpc("ejercicio_uso", { p_id: Number(id) });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+const estaEnUso = (uso) =>
+  uso.asignaciones > 0 || uso.registros > 0 || uso.plantillas > 0;
+
+export async function getUsoEjercicio(req, res) {
+  try {
+    const uso = await fetchUsoEjercicio(req.params.id);
+    res.json({ ...uso, en_uso: estaEnUso(uso) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+}
+
+// Borrado real: solo si no está en uso. Si lo está, responde 409 con el uso
+// para que el front ofrezca archivar o reemplazar.
 export async function deleteEjercicio(req, res) {
   const { id } = req.params;
+  try {
+    const uso = await fetchUsoEjercicio(id);
+    if (estaEnUso(uso)) {
+      return res.status(409).json({ error: "El ejercicio está en uso", uso: { ...uso, en_uso: true } });
+    }
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+
   const { error } = await supabase
     .from("ejercicios")
     .delete()
     .eq("id", id);
   if (error) return res.status(500).json({ error: error.message });
   cache.del(KEYS.ejercicios)
-  cache.delByPrefix("plan:")
+  invalidatePlanes()
+  res.json({ ok: true });
+}
+
+// Soft delete: lo oculta de la librería; planes, plantillas e historial siguen intactos.
+export async function archivarEjercicio(req, res) {
+  const { id } = req.params;
+  const archivado = req.body?.archivado !== false;
+  const { data, error } = await supabase
+    .from("ejercicios")
+    .update({ archivado })
+    .eq("id", id)
+    .select()
+    .single();
+  if (error) return res.status(500).json({ error: error.message });
+  cache.del(KEYS.ejercicios)
+  res.json(data);
+}
+
+// Reemplaza todas las referencias (planes, registros, plantillas) por otro ejercicio y borra el original.
+export async function reemplazarEjercicio(req, res) {
+  const origen = Number(req.params.id);
+  const destino = Number(req.body?.reemplazo_id);
+  if (!Number.isInteger(destino) || destino <= 0) {
+    return res.status(400).json({ error: "reemplazo_id es obligatorio" });
+  }
+  if (destino === origen) {
+    return res.status(400).json({ error: "El ejercicio de reemplazo debe ser distinto" });
+  }
+  const { error } = await supabase.rpc("reemplazar_ejercicio", { p_origen: origen, p_destino: destino });
+  if (error) return res.status(500).json({ error: error.message });
+  cache.del(KEYS.ejercicios)
+  invalidatePlanes()
+  cache.del("plantillas")
+  cache.delByPrefix("plantilla:")
   res.json({ ok: true });
 }
 
