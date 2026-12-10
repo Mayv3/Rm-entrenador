@@ -724,7 +724,7 @@ export async function duplicateHoja(req, res) {
         categoria: e.categoria,
         orden: e.orden,
         series: e.series,
-        notas_profesor: e.notas_profesor ?? null,
+        // Las notas del profe no se copian: la hoja nueva arranca sin notas.
         es_aerobico: e.es_aerobico ?? false,
       })))
       .select("id");
@@ -740,7 +740,6 @@ export async function duplicateHoja(req, res) {
             semana: s.semana,
             dosis: s.dosis ?? null,
             rpe: s.rpe ?? null,
-            notas_profesor: s.notas_profesor ?? null,
           }))
         );
 
