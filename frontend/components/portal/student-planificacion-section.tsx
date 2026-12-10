@@ -921,11 +921,16 @@ export function StudentPlanificacionSection({
           if (saltadoEjIds.has(ej.id)) return false
           const row = registrosForm[ej.id]
           if (!row) return false
-          if (ej.es_aerobico) return !row.hecho && row.notas === ""
+          if (ej.es_aerobico) {
+            // En un bloque la nota es una sola (vive en el primer ejercicio) y vale para todo el bloque.
+            const bloque = bloquesAerobicos.get(ej.id)
+            const notas = bloque ? registrosForm[bloque[0].id]?.notas ?? "" : row.notas
+            return !row.hecho && notas === ""
+          }
           return row.notas === "" && row.series.every((s) => !s.peso_kg && !s.repeticiones && !s.rpe)
         })
         .map((ej) => ej.id),
-    [ejerciciosDelDia, registrosForm, saltadoEjIds]
+    [ejerciciosDelDia, registrosForm, saltadoEjIds, bloquesAerobicos]
   )
 
   // Ejercicios empezados a los que les falta alguna serie (olvidó cargar una serie).
@@ -2389,6 +2394,22 @@ export function StudentPlanificacionSection({
                         </span>
                         <span className="text-base font-bold">{bloqueHecho ? "Hice el bloque" : "Marcar bloque como hecho"}</span>
                       </label>
+
+                      {/* Notas del bloque: una sola, guardada en el registro del primer ejercicio */}
+                      <div className="pt-3 space-y-1.5">
+                        <label className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground dark:text-zinc-500">
+                          <StickyNote className="h-3.5 w-3.5" />
+                          Mis notas
+                        </label>
+                        <Textarea
+                          placeholder="Opcional…"
+                          maxLength={100}
+                          className="min-h-14 resize-none bg-card/80 dark:bg-card dark:bg-zinc-900/80 border-border dark:border-white/[0.08] focus:border-[var(--primary-color)]/50 focus:ring-[var(--primary-color)]/20 text-foreground dark:text-white placeholder:text-muted-foreground/70 dark:text-zinc-600 text-base rounded-xl"
+                          value={registrosForm[ej.id]?.notas ?? ""}
+                          onChange={(e) => handleNotasChange(ej.id, e.target.value)}
+                        />
+                        <span className="text-xs text-muted-foreground dark:text-zinc-400 text-right block">{(registrosForm[ej.id]?.notas ?? "").length}/100</span>
+                      </div>
                     </div>
                   )}
 
