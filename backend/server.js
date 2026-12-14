@@ -21,10 +21,11 @@ import {
 import { getAntrosByAlumno, getAllAntrosCounts, createAntro, deleteAntro, updateAntroNombre, updateAntroFecha, getParsedAntro } from "./controllers/antropometriasController.js";
 import { getTurnos, getTurnosByAlumno, createTurno, deleteTurno } from "./controllers/turnosController.js";
 import { getNutricionByAlumno, getAllNutricionCounts, createNutricion, deleteNutricion, updateNutricionNombre, updateNutricionHabitos } from "./controllers/nutricionController.js";
-import { getPortalPlanificacion, getPortalSesion, upsertPortalSesion, getPortalSesionesSemana, getPortalSesionesResumen, getPortalHojaAnteriorPesos, getPortalSemanaAnteriorPesos, getPortalUltimoPesoGlobal, revertirPortalSaltadoDia } from "./controllers/portalPlanController.js";
+import { getPortalPlanificacion, getPortalSesion, upsertPortalSesion, getPortalSesionesSemana, getPortalSesionesResumen, getPortalHojaAnteriorPesos, getPortalSemanaAnteriorPesos, getPortalUltimoPesoGlobal, revertirPortalSaltadoDia, marcarEncuestaEnviada } from "./controllers/portalPlanController.js";
 import {
   getPlantillas, getPlantillaById, createPlantilla, updatePlantilla, deletePlantilla, asignarPlantilla, syncPlantilla, hidratarPlantilla,
 } from "./controllers/plantillasController.js";
+import { crearSolicitud, getSolicitudes, aprobarSolicitud, rechazarSolicitud } from "./controllers/solicitudesController.js";
 import { getManual, saveManual, createCapitulo, updateCapitulo, deleteCapitulo } from "./controllers/manualController.js";
 
 import multer from "multer"
@@ -81,6 +82,12 @@ app.delete("/clients/:id", deleteClientSupabase);
 app.put("/clients/:id", updateClientSupabase);
 app.patch("/clients/:id/antro-pdf", updateAntroPdf);
 app.patch("/clients/:id/habitos-link", updateHabitosLink);
+
+// Auto alta de alumnos
+app.post("/solicitudes-alta", crearSolicitud);
+app.get("/solicitudes-alta", getSolicitudes);
+app.post("/solicitudes-alta/:id/aprobar", aprobarSolicitud);
+app.post("/solicitudes-alta/:id/rechazar", rechazarSolicitud);
 
 // Antropometrias
 app.get("/antropometrias/counts", getAllAntrosCounts);
@@ -263,6 +270,8 @@ app.post("/test-pdf", upload.single("file"), async (req, res) => {
 
 
 const PORT = process.env.PORT || 3002;
+app.post("/portal/hojas/:hojaId/encuesta", marcarEncuestaEnviada);
+
 app.listen(PORT, () => {
   console.log(`Servidor corriendo en el puerto: ${PORT}`);
 });

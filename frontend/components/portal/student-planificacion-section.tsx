@@ -4,6 +4,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import axios from "axios"
 import { Input } from "@/components/ui/input"
+import { EncuestaAviso, EncuestaDialog } from "@/components/portal/encuesta-cierre"
+import { ResumenEntrenoDialog } from "@/components/portal/resumen-entreno-dialog"
+import { CronometroEnVivo } from "@/components/portal/cronometro-en-vivo"
+import { arrancarCronometro, claveCronometro, frenarCronometro } from "@/lib/cronometro"
 import { Textarea } from "@/components/ui/textarea"
 import { CATEGORIA_ROW_STYLE } from "@/types/planificaciones"
 import { setSaveStatus } from "@/lib/save-status"
@@ -81,6 +85,7 @@ interface PlanHojaPortal {
   estado: string
   movilidad: MovilidadItem[]
   dias: PlanDiaPortal[]
+  encuesta_enviada_at?: string | null
 }
 
 interface SesionEstadoEmbed {
@@ -453,7 +458,7 @@ export function StudentPlanificacionSection({
     }
   }, [posStorageKey, writePos])
 
-  const { data: planData, isLoading: loadingPlan, isError: errorPlan } = useQuery<{ planificacion: PlanificacionPortal | null }>({
+  const { data: planData, isLoading: loadingPlan, isError: errorPlan } = useQuery<{ planificacion: PlanificacionPortal | null; sexo?: string | null }>({
     queryKey: queryKeyPlan(studentId),
     queryFn: async () => {
       const res = await axios.get(`${process.env.NEXT_PUBLIC_URL_BACKEND}/portal/alumnos/${studentId}/planificacion`)
@@ -588,6 +593,16 @@ export function StudentPlanificacionSection({
   // Solo mostrar skeleton en la primera carga (sin data en cache). Si ya hay data
   // prefetcheada/cacheada, se renderiza al instante y el refetch ocurre en background.
   const cargandoSesionInicial = loadingSession && !sessionData
+
+  // El cronómetro arranca al abrir un día que todavía no está completo.
+  const [inicioCrono, setInicioCrono] = useState<number | null>(null)
+  useEffect(() => {
+    setInicioCrono(null)
+    if (previewPlan || cargandoSesionInicial || !hojaActiva || !diaSeleccionado || !semanaSeleccionada) return
+    if (sessionData?.sesion?.estado === "completado") return
+    const clave = claveCronometro(studentId, hojaActiva.id, diaSeleccionado.id, semanaSeleccionada)
+    setInicioCrono(arrancarCronometro(clave, !sessionData?.registros?.length))
+  }, [diaSeleccionado?.id, semanaSeleccionada, previewPlan, cargandoSesionInicial]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (
@@ -1032,11 +1047,19 @@ export function StudentPlanificacionSection({
     setCelebracionOpen(true)
   }, [allCompleted, diaSeleccionado?.id, semanaSeleccionada]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Resumen del día (tiempo, series y músculos): aparece al cerrarse la celebración.
+  const [resumenAbierto, setResumenAbierto] = useState(false)
+  useEffect(() => setResumenAbierto(false), [diaSeleccionadoId, semanaSeleccionada])
+  const cerrarCelebracion = useCallback(() => {
+    setCelebracionOpen(false)
+    setResumenAbierto(true)
+  }, [])
+
   useEffect(() => {
     if (!celebracionOpen) return
-    const t = setTimeout(() => setCelebracionOpen(false), 3800)
+    const t = setTimeout(cerrarCelebracion, 3800)
     return () => clearTimeout(t)
-  }, [celebracionOpen])
+  }, [celebracionOpen, cerrarCelebracion])
 
   // Efecto máquina de escribir: primero "¡Día completado!", luego "Buen trabajo".
   const CELEBRACION_TITULO = "¡Día completado!"
@@ -1271,6 +1294,30 @@ export function StudentPlanificacionSection({
     return map
   }, [resumenSesiones, semanaSeleccionada])
 
+  // Encuesta de cierre: se pide durante toda la última semana (que se abre al completar la
+  // anterior). Hasta que la envíe, el alumno no puede hacer el último día.
+  const encuestaPendiente =
+    !previewPlan &&
+    !!hojaActiva &&
+    !hojaActiva.encuesta_enviada_at &&
+    totalSemanas > 1 &&
+    semanaCompletadaMap.get(totalSemanas - 1) === true &&
+    semanaCompletadaMap.get(totalSemanas) !== true
+  const mostrarAvisoEncuesta =
+    encuestaPendiente && (semanaSeleccionada === null || semanaSeleccionada === totalSemanas)
+  const ultimoDiaId = dias[dias.length - 1]?.id
+  const bloqueadoPorEncuesta = (diaId: number) =>
+    encuestaPendiente &&
+    semanaSeleccionada === totalSemanas &&
+    diaId === ultimoDiaId &&
+    (sesionesMapSemana.get(diaId)?.estado ?? estadoDiaResumenMap.get(diaId)) !== "completado"
+  const [encuestaAbierta, setEncuestaAbierta] = useState(false)
+
+  // El aviso salta solo al abrir el plan y cada vez que entra a la última semana.
+  useEffect(() => {
+    if (mostrarAvisoEncuesta && diaSeleccionadoId === null) setEncuestaAbierta(true)
+  }, [mostrarAvisoEncuesta, semanaSeleccionada]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const saveMutation = useMutation({
     onMutate: () => {
       savingEjIdsRef.current = [...dirtyEjIds.current]
@@ -1327,6 +1374,10 @@ export function StudentPlanificacionSection({
         estado: allCompleted ? "completado" : "abierta",
         client_rev: clientRev,
         registros,
+      }
+      if (allCompleted) {
+        const crono = frenarCronometro(claveCronometro(studentId, hojaActiva.id, diaSeleccionado.id, semanaSeleccionada))
+        if (crono) payload.cronometro = crono
       }
       if (estadoDirty.current) {
         payload.durmio_mal = durmioMalRef.current
@@ -1789,6 +1840,15 @@ export function StudentPlanificacionSection({
     )
   }
 
+  const encuesta = hojaActiva && (
+    <EncuestaDialog
+      open={encuestaAbierta && encuestaPendiente}
+      onOpenChange={setEncuestaAbierta}
+      hojaId={hojaActiva.id}
+      studentId={studentId}
+    />
+  )
+
   /* ── Semana selection ── */
   if (semanaSeleccionada === null) {
     return (
@@ -1802,6 +1862,9 @@ export function StudentPlanificacionSection({
           </div>
           <p className="text-xs text-muted-foreground dark:text-zinc-500 pl-9">{totalSemanas} semanas · {hojaActiva?.nombre}</p>
         </div>
+
+        {mostrarAvisoEncuesta && <EncuestaAviso onAbrir={() => setEncuestaAbierta(true)} />}
+        {encuesta}
 
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground dark:text-zinc-500 mb-3">Seleccioná una semana</p>
@@ -1861,7 +1924,8 @@ export function StudentPlanificacionSection({
   }
 
   /* ── Día selection ── */
-  if (diaSeleccionadoId === null) {
+  // Un día bloqueado tampoco se abre si la app intenta retomarlo.
+  if (diaSeleccionadoId === null || bloqueadoPorEncuesta(diaSeleccionadoId)) {
     return (
       <div className="space-y-5">
         <div className="flex items-center gap-2">
@@ -1870,6 +1934,9 @@ export function StudentPlanificacionSection({
             <p className="text-xl font-bold text-foreground dark:text-white leading-tight">Elegí un día</p>
           </div>
         </div>
+
+        {mostrarAvisoEncuesta && <EncuestaAviso onAbrir={() => setEncuestaAbierta(true)} />}
+        {encuesta}
 
         {dias.length === 0 ? (
           <p className="text-sm text-muted-foreground dark:text-zinc-400 text-center py-8">Esta hoja no tiene días cargados.</p>
@@ -1885,7 +1952,8 @@ export function StudentPlanificacionSection({
               const pctDia = totalEj > 0 ? Math.round((doneEj / totalEj) * 100) : 0
               const parcialDia = !completado && doneEj > 0
               const saltado = sesionDia?.saltado === true
-              const puedeSaltar = !previewPlan && !completado
+              const sinEncuesta = bloqueadoPorEncuesta(dia.id)
+              const puedeSaltar = !previewPlan && !completado && !sinEncuesta
               const puedeRevertir = !previewPlan && saltado
               return (
                 <div key={dia.id} className="relative">
@@ -1893,6 +1961,10 @@ export function StudentPlanificacionSection({
                     disabled={saltado}
                     onClick={() => {
                       if (saltado) return
+                      if (sinEncuesta) {
+                        setEncuestaAbierta(true)
+                        return
+                      }
                       history.pushState({ planNav: "exercises" }, "")
                       if (historyDepthRef) historyDepthRef.current++
                       setDiaSeleccionadoId(dia.id)
@@ -1913,10 +1985,12 @@ export function StudentPlanificacionSection({
                       />
                     )}
                     <div className="absolute inset-0 bg-gradient-to-br from-[var(--primary-color)]/0 group-hover:from-[var(--primary-color)]/5 to-transparent transition-all duration-200" />
-                    <span className={`absolute top-3 left-3 text-[10px] font-semibold uppercase tracking-widest transition-colors ${saltado ? "text-muted-foreground dark:text-zinc-400" : completado ? "text-[var(--primary-color)]/70" : incompleto ? "text-amber-500/80" : "text-muted-foreground dark:text-zinc-500 group-hover:text-[var(--primary-color)]/70"}`}>{saltado ? "Saltado" : `Día${parcialDia ? ` · ${doneEj}/${totalEj}` : ""}`}</span>
+                    <span className={`absolute top-3 left-3 text-[10px] font-semibold uppercase tracking-widest transition-colors ${saltado ? "text-muted-foreground dark:text-zinc-400" : completado ? "text-[var(--primary-color)]/70" : incompleto ? "text-amber-500/80" : "text-muted-foreground dark:text-zinc-500 group-hover:text-[var(--primary-color)]/70"}`}>{sinEncuesta ? "Falta encuesta" : saltado ? "Saltado" : `Día${parcialDia ? ` · ${doneEj}/${totalEj}` : ""}`}</span>
                     {!saltado && <span className={`absolute inset-0 flex items-center justify-center text-4xl font-black transition-colors ${completado ? "text-[var(--primary-color)] dark:text-[var(--primary-color)]" : incompleto ? "text-amber-600 dark:text-amber-400" : "text-foreground dark:text-white"}`}>{dia.numero_dia}</span>}
                     <span className="absolute bottom-3 left-3 right-8 text-[10px] text-muted-foreground dark:text-zinc-400 truncate">{dia.nombre}</span>
-                    {saltado
+                    {sinEncuesta
+                      ? <Lock className="absolute right-3 bottom-3 h-4 w-4 text-[var(--primary-color)]" />
+                      : saltado
                       ? <SkipForward className="absolute right-3 bottom-3 h-4 w-4 text-[var(--primary-color)]/80 dark:text-[var(--primary-color)]/80" />
                       : completado
                       ? <CheckCircle2 className="absolute right-3 bottom-3 h-4 w-4 text-[var(--primary-color)] dark:text-[var(--primary-color)]" />
@@ -2016,11 +2090,15 @@ export function StudentPlanificacionSection({
         {cargandoSesionInicial
           ? <Skeleton className="h-8 w-24 rounded-xl flex-shrink-0" />
           : (allCompleted && !previewPlan) ? (
-            <span className="flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold border bg-[var(--primary-color)]/15 border-[var(--primary-color)]/30 text-[var(--primary-color)] flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => setResumenAbierto(true)}
+              className="flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold border bg-[var(--primary-color)]/15 border-[var(--primary-color)]/30 text-[var(--primary-color)] flex-shrink-0 active:scale-95 transition-transform"
+            >
               <CheckCircle2 className="h-4 w-4 text-[var(--primary-color)]" />
-              Completado
-            </span>
-          ) : null
+              Ver resumen
+            </button>
+          ) : inicioCrono ? <CronometroEnVivo inicio={inicioCrono} /> : null
         }
       </div>
 
@@ -3083,9 +3161,31 @@ export function StudentPlanificacionSection({
         </div>
       )}
 
+      {planificacion && hojaActiva && diaSeleccionado && semanaSeleccionada && (
+        <ResumenEntrenoDialog
+          open={resumenAbierto}
+          onOpenChange={setResumenAbierto}
+          planId={planificacion.id}
+          studentId={studentId}
+          hojaId={hojaActiva.id}
+          diaId={diaSeleccionado.id}
+          semana={semanaSeleccionada}
+          mujer={planData?.sexo === "Femenino"}
+          titulo={`Día ${diaSeleccionado.numero_dia} · ${diaSeleccionado.nombre}`}
+          ejercicios={ejerciciosDelDia.flatMap((ej) => {
+            const row = registrosForm[ej.id]
+            if (!row || saltadoEjIds.has(ej.id)) return []
+            // Los aeróbicos no tienen series: cuentan como ejercicio si están tildados.
+            const series = ej.es_aerobico ? 0 : row.series.filter((x) => Number(x.repeticiones) > 0).length
+            if (ej.es_aerobico ? !row.hecho : series === 0) return []
+            return [{ nombre: ej.ejercicios?.nombre ?? "", grupo: ej.ejercicios?.grupo_muscular ?? "", series }]
+          })}
+        />
+      )}
+
       {celebracionOpen && (
         <div
-          onClick={() => setCelebracionOpen(false)}
+          onClick={cerrarCelebracion}
           className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-zinc-950/95 animate-in fade-in duration-300 overflow-hidden"
         >
           <style>{`

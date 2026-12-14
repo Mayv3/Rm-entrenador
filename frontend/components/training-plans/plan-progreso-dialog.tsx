@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Loader } from "@/components/ui/loader"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { queryKeys } from "@/lib/query-keys"
+import { formatFechaEntreno } from "@/lib/fecha-entreno"
 import { TrendingUp, AlertTriangle, StickyNote, Loader2, SkipForward, Undo2, CheckCircle2, Activity } from "lucide-react"
 import type { Planificacion } from "@/types/planificaciones"
 import { CATEGORIA_ROW_STYLE } from "@/types/planificaciones"
@@ -35,7 +36,7 @@ export function PlanProgresoDialog({
   const [estadoPopover, setEstadoPopover] = useState<string | null>(null)
   const [comentarioModal, setComentarioModal] = useState<{ ejercicio: string; comentario: string } | null>(null)
   const [prescripcionEdits, setPrescripcionEdits] = useState<Record<string, { dosis: string; rpe: string; notas: string }>>({})
-  const [savingWeekKey, setSavingWeekKey] = useState<string | null>(null)
+  const [savingDiaId, setSavingDiaId] = useState<number | null>(null)
   const [skipKey, setSkipKey] = useState<string | null>(null)
 
   const cellKey = (diaId: number, semana: number, ejId: number) => `${diaId}-${semana}-${ejId}`
@@ -101,15 +102,19 @@ export function PlanProgresoDialog({
     })
   }
 
-  const savePrescripcionesSemana = async (diaId: number, semana: number, ejercicioIds: number[]) => {
-    const edits = ejercicioIds
-      .map((ejId) => ({ ejId, key: prescripcionKey(ejId, semana), edit: prescripcionEdits[prescripcionKey(ejId, semana)] }))
-      .filter((item): item is { ejId: number; key: string; edit: { dosis: string; rpe: string; notas: string } } => !!item.edit)
+  // Guarda de una vez todo lo editado en el día, de todas las semanas.
+  const savePrescripcionesDia = async (diaId: number, ejercicioIds: number[]) => {
+    const edits = ejercicioIds.flatMap((ejId) =>
+      SEMANAS_PREVIEW.flatMap((semana) => {
+        const key = prescripcionKey(ejId, semana)
+        const edit = prescripcionEdits[key]
+        return edit ? [{ ejId, semana, key, edit }] : []
+      })
+    )
     if (edits.length === 0) return
-    const weekKey = `${diaId}-${semana}`
-    setSavingWeekKey(weekKey)
+    setSavingDiaId(diaId)
     try {
-      await Promise.all(edits.map(({ ejId, edit }) =>
+      await Promise.all(edits.map(({ ejId, semana, edit }) =>
         axios.put(
           process.env.NEXT_PUBLIC_URL_BACKEND + "/planificaciones/ejercicios/" + ejId + "/semanas/" + semana,
           {
@@ -128,7 +133,7 @@ export function PlanProgresoDialog({
     } catch (err) {
       console.error("Error guardando prescripción:", err)
     } finally {
-      setSavingWeekKey(null)
+      setSavingDiaId(null)
     }
   }
 
@@ -288,9 +293,12 @@ export function PlanProgresoDialog({
                             const popoverKey = `${dia.id}-${s}`
                             const esDiaSaltado = diaSaltado(dia, s)
                             const esDiaCopiado = !esDiaSaltado && diaCopiadoAnterior(dia, s)
-                            const ejercicioIds = ejercicios.map((ej) => ej.id)
-                            const hayCambiosSemana = ejercicioIds.some((ejId) => !!prescripcionEdits[prescripcionKey(ejId, s)])
-                            const semanaGuardando = savingWeekKey === `${dia.id}-${s}`
+                            // Solo si cargó algo: un salto marcado por el profe no cuenta como entrenamiento.
+                            const entreno = !!sesion && ejercicios.some((ej) => {
+                              const r = registroMap.get(`${sesion.id}-${ej.id}`)
+                              return !!r && !registroEsSaltado(r, ej.es_aerobico)
+                            })
+                            const fechaEntreno = entreno ? formatFechaEntreno(sesion) : null
                             return (
                               <th key={s} className={`px-0 py-2.5 text-center font-semibold w-[200px] relative ${s > 1 ? "border-l-2 border-border" : ""}`}>
                                 <div className="flex items-center justify-center gap-1 mb-1">
@@ -316,6 +324,11 @@ export function PlanProgresoDialog({
                                     </button>
                                   )}
                                 </div>
+                                {fechaEntreno && (
+                                  <p className="mb-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400" title="Día en que entrenó">
+                                    {fechaEntreno}
+                                  </p>
+                                )}
                                 {estadoPopover === popoverKey && (
                                   <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 z-20 rounded-lg border bg-popover p-2 shadow-md min-w-[130px]">
                                     {active.length === 0 ? (
@@ -328,12 +341,6 @@ export function PlanProgresoDialog({
                                       </div>
                                     )}
                                   </div>
-                                )}
-                                {!readOnly && hayCambiosSemana && (
-                                  <Button size="sm" onClick={() => savePrescripcionesSemana(dia.id, s, ejercicioIds)} disabled={semanaGuardando}
-                                    className="h-6 text-[10px] px-2 mb-1 bg-[var(--primary-color)] hover:bg-[var(--primary-color)]/90 text-white">
-                                    {semanaGuardando ? <Loader2 className="h-3 w-3 animate-spin" /> : "Guardar semana"}
-                                  </Button>
                                 )}
                                 <div className="flex text-[10px] font-normal text-muted-foreground">
                                   <span className="w-6"></span>
@@ -582,6 +589,18 @@ export function PlanProgresoDialog({
                       </tbody>
                     </table>
                   </div>
+                  {!readOnly && (
+                  <div className="mt-3 flex justify-end">
+                    <Button
+                      size="sm"
+                      onClick={() => savePrescripcionesDia(dia.id, ejercicios.map((ej) => ej.id))}
+                      disabled={savingDiaId !== null || !ejercicios.some((ej) => SEMANAS_PREVIEW.some((s) => !!prescripcionEdits[prescripcionKey(ej.id, s)]))}
+                      className="w-full sm:w-auto bg-[var(--primary-color)] hover:bg-[var(--primary-color)]/90 text-white"
+                    >
+                      {savingDiaId === dia.id ? <Loader2 className="h-4 w-4 animate-spin" /> : "Guardar notas del día"}
+                    </Button>
+                  </div>
+                  )}
                 </div>
               )
             })

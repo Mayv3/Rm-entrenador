@@ -1,8 +1,10 @@
 // Regla de acceso al portal del alumno.
-// Un alumno pierde acceso cuando su vencimiento más lejano pasó hace
-// más de GRACE_MONTHS (mes de gracia tras vencer el plan).
+// Con el plan vencido pierde el acceso desde el día DIA_BLOQUEO de cada mes.
+// Antes de ese día solo entra si venció hace GRACE_MONTHS o menos.
+// Los pagos de servicios sueltos ("Servicio: ...") no cuentan como plan.
 
 export const GRACE_MONTHS = 1;
+export const DIA_BLOQUEO = 11;
 
 // Normaliza una fecha de vencimiento ("YYYY-MM-DD" o ISO) a medianoche local.
 function parseVencimiento(value) {
@@ -13,12 +15,13 @@ function parseVencimiento(value) {
   return isNaN(d.getTime()) ? null : d;
 }
 
-// true si la membresía venció hace más de `graceMonths` meses.
+// true si hay que bloquear el acceso.
 // Sin pagos o sin fechas válidas => false (la regla no aplica).
-export function isMembershipExpired(pagos, graceMonths = GRACE_MONTHS) {
+export function isMembershipExpired(pagos, ahora = new Date()) {
   if (!Array.isArray(pagos) || pagos.length === 0) return false;
 
   const vencimientos = pagos
+    .filter((p) => !String(p?.modalidad ?? "").startsWith("Servicio:"))
     .map((p) => parseVencimiento(p?.fecha_de_vencimiento))
     .filter(Boolean);
 
@@ -27,13 +30,15 @@ export function isMembershipExpired(pagos, graceMonths = GRACE_MONTHS) {
   // Vencimiento más lejano: el último plan que cubre al alumno.
   const ultimoVencimiento = new Date(Math.max(...vencimientos.map((d) => d.getTime())));
 
-  // Límite de acceso = vencimiento + mes(es) de gracia.
-  const limite = new Date(ultimoVencimiento);
-  limite.setMonth(limite.getMonth() + graceMonths);
-  limite.setHours(0, 0, 0, 0);
-
-  const hoy = new Date();
+  const hoy = new Date(ahora);
   hoy.setHours(0, 0, 0, 0);
+
+  // El día del vencimiento todavía está al día.
+  if (hoy <= ultimoVencimiento) return false;
+  if (hoy.getDate() >= DIA_BLOQUEO) return true;
+
+  const limite = new Date(ultimoVencimiento);
+  limite.setMonth(limite.getMonth() + GRACE_MONTHS);
 
   return hoy > limite;
 }

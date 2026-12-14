@@ -16,7 +16,7 @@ import type { Ejercicio } from "@/types/planificaciones"
 interface ExerciseListDialogProps {
   open: boolean
   onOpenChange: (v: boolean) => void
-  planId: number
+  planId?: number // plan abierto, si se abre desde el armador
 }
 
 const emptyForm = { nombre: "", grupo_muscular: "", video_url: "" }
@@ -42,7 +42,7 @@ export function ExerciseListDialog({ open, onOpenChange, planId }: ExerciseListD
   // Editar el nombre de un ejercicio se refleja en todos los planes → invalidar también el plan abierto.
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.ejercicios })
-    queryClient.invalidateQueries({ queryKey: queryKeys.planificacionById(planId) })
+    queryClient.invalidateQueries({ queryKey: planId ? queryKeys.planificacionById(planId) : ["planificacion"] })
     queryClient.invalidateQueries({ queryKey: queryKeys.planificaciones })
   }
 

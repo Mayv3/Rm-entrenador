@@ -176,12 +176,14 @@ export async function getPortalPlanificacion(req, res) {
   try {
     // Estructura del plan y estados de las sesiones en paralelo: los estados viajan embebidos
     // para pintar los cuadrados sin un segundo request.
-    const [planificacion, sesiones] = await Promise.all([
+    const [planificacion, sesiones, alumno] = await Promise.all([
       getPlanificacionCompleta(selectedPlan.id),
       getSesionesEstados(selectedPlan.id, alumnoId),
+      supabase.from("alumnos").select("sexo").eq("id", alumnoId).maybeSingle(),
     ]);
     if (planificacion) planificacion.sesiones = sesiones;
-    return res.json({ planificacion });
+    // El sexo define qué cuerpo se dibuja en el resumen del entrenamiento.
+    return res.json({ planificacion, sexo: alumno.data?.sexo ?? null });
   } catch (error) {
     return res.status(500).json({ error: error.message });
   }
@@ -515,6 +517,7 @@ export async function upsertPortalSesion(req, res) {
     dolor,
     excelente,
     client_rev,
+    cronometro,
   } = req.body;
 
   const alumnoId = Number(alumno_id);
@@ -563,9 +566,59 @@ export async function upsertPortalSesion(req, res) {
     return res.status(500).json({ error: error.message });
   }
 
+  // Cronómetro del portal: llega cuando el alumno completa el día. Se guarda solo la primera vez.
+  const inicio = Number(cronometro?.inicio);
+  const fin = Number(cronometro?.fin);
+  const duracion = fin - inicio;
+  if (data?.estado === "completado" && data.sesion_id && duracion > 0 && duracion <= 4 * 60 * 60 * 1000) {
+    const { error: cronoError } = await supabase
+      .from("entrenamiento_sesiones")
+      .update({ iniciado_at: new Date(inicio).toISOString(), finalizado_at: new Date(fin).toISOString() })
+      .eq("id", data.sesion_id)
+      .is("finalizado_at", null);
+    // El entrenamiento ya quedó guardado: si esto falla no se le devuelve error al alumno.
+    if (cronoError) console.error("Error guardando el cronómetro:", cronoError.message);
+  }
+
   // El estado de las sesiones cambió → la lista del entrenador (que deriva necesita_nueva
   // de las sesiones completadas) quedó desactualizada. Invalidar su cache.
   cache.del("planificaciones");
 
   return res.json(data);
+}
+
+// El alumno tocó el botón para mandar la encuesta de cierre por WhatsApp.
+export async function marcarEncuestaEnviada(req, res) {
+  const hojaId = Number(req.params.hojaId);
+  const alumnoId = Number(req.body?.alumno_id);
+  if (![hojaId, alumnoId].every(Number.isFinite)) {
+    return res.status(400).json({ error: "Faltan o son inválidos: hojaId, alumno_id" });
+  }
+
+  const { data: hoja, error: hojaError } = await supabase
+    .from("planificacion_hojas")
+    .select("id, planificacion_id")
+    .eq("id", hojaId)
+    .maybeSingle();
+  if (hojaError) return res.status(500).json({ error: hojaError.message });
+  if (!hoja) return res.status(404).json({ error: "Hoja no encontrada" });
+
+  const { data: plan, error: planError } = await supabase
+    .from("planificaciones")
+    .select("id")
+    .eq("id", hoja.planificacion_id)
+    .eq("alumno_id", alumnoId)
+    .maybeSingle();
+  if (planError) return res.status(500).json({ error: planError.message });
+  if (!plan) return res.status(404).json({ error: "La hoja no es de este alumno" });
+
+  const { error } = await supabase
+    .from("planificacion_hojas")
+    .update({ encuesta_enviada_at: new Date().toISOString() })
+    .eq("id", hojaId);
+  if (error) {
+    console.error("Error marcando encuesta enviada:", error);
+    return res.status(500).json({ error: error.message });
+  }
+  return res.json({ success: true });
 }

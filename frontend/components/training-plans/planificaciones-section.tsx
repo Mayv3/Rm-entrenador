@@ -12,37 +12,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Loader } from "@/components/ui/loader"
 import {
   Plus, Loader2, ClipboardList, Pencil, Trash2,
-  CheckCircle2, Circle, AlertCircle, Search, X, Eye, FileText, MessageCircle
+  CheckCircle2, Circle, AlertCircle, Search, X, Eye, FileText, MessageCircle, Dumbbell
 } from "lucide-react"
 import { PlanBuilder } from "./plan-builder"
 import { PlantillasDialog } from "./plantillas-dialog"
+import { ExerciseListDialog } from "./exercise-list-dialog"
+import { ENCUESTA_CIERRE } from "@/lib/encuesta"
 import type { PlanificacionListItem } from "@/types/planificaciones"
 
 interface Student { id: number; nombre: string; telefono?: string | null }
-
-// Mensaje de la encuesta de cierre que se manda por WhatsApp al alumno.
-const ENCUESTA_CIERRE = `*ENCUESTA DE CIERRE DEL PLAN*
-
-*SOBRE EL PLAN*
-- En relación a tu objetivo sentís que esta plani te ayudo?
-
-- Cómo sentiste el plan? (Demasiado fácil, bien ajustado o muy difícil)
-
-- Cuáles ejercicios te gustaron más y cuáles menos?
-
-*SOBRE VOS*
-- Cómo calificarías tu compromiso con este plan? (Del 1 al 10)
-
-- Qué creés que podrías cambiar o mejorar en tu desempeño para el siguiente plan?
-
-- Notaste algún cambio en tu disciplina o motivación por este plan?
-
-*SOBRE MI SERVICIO*
-- ¿Cómo calificarías mi servicio? (Del 1 al 10)
-
-- ¿Cómo sentiste mí seguimiento con vos? (Comunicación, correcciones, interacción en la planilla)
-
-- ¿Algo que pueda mejorar? (Sin pelos en la lengua)`
 
 // Normaliza un teléfono argentino al formato que espera wa.me: 549 + área + número.
 // Acepta variantes: +54 9..., 54..., 0351..., 15..., "3516671026", con espacios/guiones.
@@ -103,6 +81,7 @@ export function PlanificacionesSection({ initialSearch }: { initialSearch?: stri
   const [planToDelete, setPlanToDelete] = useState<{ id: number; nombre: string } | null>(null)
   const [search, setSearch] = useState(initialSearch ?? "")
   const [plantillasOpen, setPlantillasOpen] = useState(false)
+  const [ejerciciosOpen, setEjerciciosOpen] = useState(false)
   const [editingPlantillaId, setEditingPlantillaId] = useState<number | null>(null)
 
   const { data: planificaciones = [], isLoading } = useQuery<PlanificacionListItem[]>({
@@ -220,6 +199,8 @@ export function PlanificacionesSection({ initialSearch }: { initialSearch?: stri
         <h2 className="text-lg font-semibold flex-1">Planificaciones</h2>
       </div>
 
+      <ExerciseListDialog open={ejerciciosOpen} onOpenChange={setEjerciciosOpen} />
+
       <PlantillasDialog
         open={plantillasOpen}
         onOpenChange={setPlantillasOpen}
@@ -263,6 +244,10 @@ export function PlanificacionesSection({ initialSearch }: { initialSearch?: stri
             <FileText className="h-4 w-4" />
             Plantillas
           </Button>
+          <Button variant="outline" size="sm" onClick={() => setEjerciciosOpen(true)} className="gap-2 h-9">
+            <Dumbbell className="h-4 w-4" />
+            Ejercicios
+          </Button>
           <Button
             size="sm"
             onClick={openCreate}
@@ -285,6 +270,10 @@ export function PlanificacionesSection({ initialSearch }: { initialSearch?: stri
           >
             <FileText className="h-4 w-4" />
             Plantillas
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setEjerciciosOpen(true)} className="gap-2 h-9">
+            <Dumbbell className="h-4 w-4" />
+            Ejercicios
           </Button>
           <Button
             size="sm"

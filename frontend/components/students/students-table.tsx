@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react"
 import { useMediaQuery } from "@mui/material"
-import { AlertTriangle, Calendar, Edit, Eye, Loader2, MessageSquare, MoreHorizontal, MoreVertical, Plus, Search, SkipForward, StickyNote, Trash2, TrendingUp, Undo2, CheckCircle2, Activity } from "lucide-react"
+import { AlertTriangle, Calendar, Edit, Eye, Inbox, Loader2, MessageSquare, MoreHorizontal, MoreVertical, Plus, Search, Siren, SkipForward, StickyNote, Trash2, TrendingUp, Undo2, CheckCircle2, Activity } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -12,6 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AddStudentDialog } from "./add-student-dialog"
 import { EditStudentDialog } from "./edit-student-dialog"
 import { DeleteStudentDialog } from "./delete-student-dialog"
+import { EmergencyContactDialog } from "./emergency-contact-dialog"
+import { SolicitudesDialog, useSolicitudes } from "./solicitudes-dialog"
+import { PlanCalendarioDialog } from "@/components/training-plans/plan-calendario-dialog"
 import { Loader } from "@/components/ui/loader"
 import { determineSubscriptionStatus, formatDate, getStatusColor } from "@/lib/payment-utils"
 import { GenericDataGrid } from "@/components/tables/DataGrid"
@@ -21,6 +24,7 @@ import { GridColDef } from "@mui/x-data-grid"
 import axios from "axios"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { queryKeys } from "@/lib/query-keys"
+import { formatFechaEntreno } from "@/lib/fecha-entreno"
 import { usePlanes, getPlanColor } from "@/hooks/use-planes"
 import type { Planificacion } from "@/types/planificaciones"
 import { CATEGORIA_COLORS, CATEGORIA_ROW_STYLE } from "@/types/planificaciones"
@@ -29,13 +33,18 @@ interface Student {
   id: number
   nombre: string
   modalidad: string
-  dias: string
   fecha_de_nacimiento: string
   fecha_de_inicio: string
   ultima_antro: string
   email?: string
   telefono: string
   plan: string
+  sexo: string
+  alumno_id: number
+  contacto_emergencia_nombre?: string | null
+  contacto_emergencia_telefono?: string | null
+  salud?: string | null
+  objetivo?: string | null
   status?: string
   fecha_de_vencimiento?: string
 }
@@ -124,7 +133,7 @@ function StudentProgresoDialog({
   const [estadoPopover, setEstadoPopover] = useState<string | null>(null)
   const [comentarioModal, setComentarioModal] = useState<{ ejercicio: string; comentario: string } | null>(null)
   const [prescripcionEdits, setPrescripcionEdits] = useState<Record<string, { dosis: string; rpe: string; notas: string }>>({})
-  const [savingWeekKey, setSavingWeekKey] = useState<string | null>(null)
+  const [savingDiaId, setSavingDiaId] = useState<number | null>(null)
   const [skipKey, setSkipKey] = useState<string | null>(null)
 
   const prescripcionKey = (ejId: number, semana: number) => `${ejId}-${semana}`
@@ -192,14 +201,19 @@ function StudentProgresoDialog({
     })
   }
 
-  const savePrescripcionesSemana = async (diaId: number, semana: number, ejercicioIds: number[]) => {
-    const edits = ejercicioIds
-      .map((ejId) => ({ ejId, key: prescripcionKey(ejId, semana), edit: prescripcionEdits[prescripcionKey(ejId, semana)] }))
-      .filter((item): item is { ejId: number; key: string; edit: { dosis: string; rpe: string; notas: string } } => !!item.edit)
+  // Guarda de una vez todo lo editado en el día, de todas las semanas.
+  const savePrescripcionesDia = async (diaId: number, ejercicioIds: number[]) => {
+    const edits = ejercicioIds.flatMap((ejId) =>
+      SEMANAS_PREVIEW.flatMap((semana) => {
+        const key = prescripcionKey(ejId, semana)
+        const edit = prescripcionEdits[key]
+        return edit ? [{ ejId, semana, key, edit }] : []
+      })
+    )
     if (edits.length === 0 || !planId || !plan) return
-    setSavingWeekKey(`${diaId}-${semana}`)
+    setSavingDiaId(diaId)
     try {
-      await Promise.all(edits.map(({ ejId, edit }) =>
+      await Promise.all(edits.map(({ ejId, semana, edit }) =>
         axios.put(
           process.env.NEXT_PUBLIC_URL_BACKEND + "/planificaciones/ejercicios/" + ejId + "/semanas/" + semana,
           {
@@ -220,7 +234,7 @@ function StudentProgresoDialog({
     } catch (err) {
       console.error("Error guardando prescripción:", err)
     } finally {
-      setSavingWeekKey(null)
+      setSavingDiaId(null)
     }
   }
 
@@ -365,9 +379,12 @@ function StudentProgresoDialog({
                             const popoverKey = `${dia.id}-${s}`
                             const esDiaSaltado = diaSaltado(dia, s)
                             const esDiaCopiado = !esDiaSaltado && diaCopiadoAnterior(dia, s)
-                            const ejercicioIds = ejercicios.map((ej) => ej.id)
-                            const hayCambiosSemana = ejercicioIds.some((ejId) => !!prescripcionEdits[prescripcionKey(ejId, s)])
-                            const semanaGuardando = savingWeekKey === `${dia.id}-${s}`
+                            // Solo si cargó algo: un salto marcado por el profe no cuenta como entrenamiento.
+                            const entreno = !!sesion && ejercicios.some((ej) => {
+                              const r = registroMap.get(`${sesion.id}-${ej.id}`)
+                              return !!r && !registroEsSaltado(r, ej.es_aerobico)
+                            })
+                            const fechaEntreno = entreno ? formatFechaEntreno(sesion) : null
                             return (
                               <th key={s} className={`px-0 py-2.5 text-center font-semibold w-[200px] relative ${s > 1 ? "border-l-2 border-border" : ""}`}>
                                 <div className="flex items-center justify-center gap-1 mb-1">
@@ -393,6 +410,11 @@ function StudentProgresoDialog({
                                     </button>
                                   )}
                                 </div>
+                                {fechaEntreno && (
+                                  <p className="mb-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400" title="Día en que entrenó">
+                                    {fechaEntreno}
+                                  </p>
+                                )}
                                 {estadoPopover === popoverKey && (
                                   <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 z-20 rounded-lg border bg-popover p-2 shadow-md min-w-[130px]">
                                     {active.length === 0 ? (
@@ -405,12 +427,6 @@ function StudentProgresoDialog({
                                       </div>
                                     )}
                                   </div>
-                                )}
-                                {hayCambiosSemana && (
-                                  <Button size="sm" onClick={() => savePrescripcionesSemana(dia.id, s, ejercicioIds)} disabled={semanaGuardando}
-                                    className="h-6 text-[10px] px-2 mb-1 bg-[var(--primary-color)] hover:bg-[var(--primary-color)]/90 text-white">
-                                    {semanaGuardando ? <Loader2 className="h-3 w-3 animate-spin" /> : "Guardar semana"}
-                                  </Button>
                                 )}
                                 <div className="flex text-[10px] font-normal text-muted-foreground">
                                   <span className="w-6"></span>
@@ -632,6 +648,16 @@ function StudentProgresoDialog({
                       </tbody>
                     </table>
                   </div>
+                  <div className="mt-3 flex justify-end">
+                    <Button
+                      size="sm"
+                      onClick={() => savePrescripcionesDia(dia.id, ejercicios.map((ej) => ej.id))}
+                      disabled={savingDiaId !== null || !ejercicios.some((ej) => SEMANAS_PREVIEW.some((s) => !!prescripcionEdits[prescripcionKey(ej.id, s)]))}
+                      className="w-full sm:w-auto bg-[var(--primary-color)] hover:bg-[var(--primary-color)]/90 text-white"
+                    >
+                      {savingDiaId === dia.id ? <Loader2 className="h-4 w-4 animate-spin" /> : "Guardar notas del día"}
+                    </Button>
+                  </div>
                 </div>
               )
             })
@@ -666,12 +692,16 @@ function StudentMobileCard({
   onEdit,
   onDelete,
   onProgreso,
+  onAsistencia,
+  onEmergencia,
   hasPlan,
 }: {
   student: Student
   onEdit: (s: Student) => void
   onDelete: (s: Student) => void
   onProgreso: (s: Student) => void
+  onAsistencia: (s: Student) => void
+  onEmergencia: (s: Student) => void
   hasPlan: boolean
 }) {
   return (
@@ -709,31 +739,6 @@ function StudentMobileCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        {(() => {
-          const diasStr = (student.dias || "").split(" - ")[0]
-          const horario = (student.dias || "").split(" - ")[1] || ""
-          const countMatch = diasStr.match(/^(\d+)\s*días?/)
-          const count = countMatch ? parseInt(countMatch[1]) : diasStr.split(",").filter((d) => d.trim()).length
-          return (
-            <div className="flex flex-col gap-1.5">
-              <div className="flex gap-1.5">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <span
-                    key={n}
-                    className={`flex-1 h-7 rounded-md border ${
-                      n <= count
-                        ? "bg-[var(--primary-color)] border-[var(--primary-color)]"
-                        : "bg-muted border-border"
-                    }`}
-                  />
-                ))}
-              </div>
-              {horario && (
-                <span className="text-xs text-muted-foreground">{count} {count === 1 ? "día" : "días"} — {horario}</span>
-              )}
-            </div>
-          )
-        })()}
         <div className="rounded-lg py-2 flex flex-col gap-0.5">
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Nacimiento</span>
           <span className="text-sm font-medium">{formatDate(student.fecha_de_nacimiento || "")}</span>
@@ -758,6 +763,23 @@ function StudentMobileCard({
               <span className="ml-2">Progreso</span>
             </button>
           </div>
+          <div className="flex gap-1.5">
+            <button
+              onClick={() => hasPlan && onAsistencia(student)}
+              disabled={!hasPlan}
+              className="flex-1 flex items-center justify-center py-2 rounded bg-blue-600 text-white hover:bg-blue-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Calendar className="h-4 w-4" />
+              <span className="ml-2">Asistencia</span>
+            </button>
+            <button
+              onClick={() => onEmergencia(student)}
+              className="flex-1 flex items-center justify-center py-2 rounded bg-red-600 text-white hover:bg-red-700 transition-colors"
+            >
+              <Siren className="h-4 w-4" />
+              <span className="ml-2">Emergencia</span>
+            </button>
+          </div>
         </div>
       </CardContent>
     </Card>
@@ -773,6 +795,11 @@ export function StudentsTable() {
   const [isEditStudentOpen, setIsEditStudentOpen] = useState(false)
   const [isDeleteStudentOpen, setIsDeleteStudentOpen] = useState(false)
   const [isProgresoOpen, setIsProgresoOpen] = useState(false)
+  const [isAsistenciaOpen, setIsAsistenciaOpen] = useState(false)
+  const [isEmergenciaOpen, setIsEmergenciaOpen] = useState(false)
+  const [isSolicitudesOpen, setIsSolicitudesOpen] = useState(false)
+  const { data: solicitudes = [] } = useSolicitudes()
+  const pendientes = solicitudes.filter((s) => s.estado === "pendiente").length
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
 
   const { data: planes = [] } = usePlanes()
@@ -857,6 +884,8 @@ export function StudentsTable() {
   const handleEdit = (student: Student) => { setSelectedStudent(student); setIsEditStudentOpen(true) }
   const handleDelete = (student: Student) => { setSelectedStudent(student); setIsDeleteStudentOpen(true) }
   const handleProgreso = (student: Student) => { setSelectedStudent(student); setIsProgresoOpen(true) }
+  const handleAsistencia = (student: Student) => { setSelectedStudent(student); setIsAsistenciaOpen(true) }
+  const handleEmergencia = (student: Student) => { setSelectedStudent(student); setIsEmergenciaOpen(true) }
 
   // Ocultar columnas menos importantes en pantallas más chicas
   const columnVisibilityModel = useMemo(() => ({
@@ -874,32 +903,6 @@ export function StudentsTable() {
           {value}
         </span>
       ),
-    },
-    {
-      field: "dias", headerName: "Días y Turnos", flex: 1.2, minWidth: 160,
-      renderCell: ({ value }) => {
-        const diasStr = (value || "").split(" - ")[0]
-        const horario = (value || "").split(" - ")[1] || ""
-        const countMatch = diasStr.match(/^(\d+)\s*días?/)
-        const count = countMatch ? parseInt(countMatch[1]) : diasStr.split(",").filter((d: string) => d.trim()).length
-        return (
-          <span className="flex items-center gap-1.5 w-full">
-            <span className="flex gap-0.5">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <span
-                  key={n}
-                  className={`inline-block w-4 h-4 rounded-sm border ${
-                    n <= count
-                      ? "bg-[var(--primary-color)] border-[var(--primary-color)]"
-                      : "bg-muted border-border"
-                  }`}
-                />
-              ))}
-            </span>
-            {horario && <span className="text-xs text-muted-foreground">{horario}</span>}
-          </span>
-        )
-      },
     },
     {
       field: "fecha_de_nacimiento", headerName: "Nacimiento", flex: 0.9, minWidth: 120,
@@ -949,6 +952,40 @@ export function StudentsTable() {
           </span>
         )
       },
+    },
+    {
+      field: "asistencia", headerName: "Asist.", width: 70, sortable: false,
+      renderCell: ({ row }) => {
+        const enabled = alumnosConPlan.has(row.id)
+        return (
+          <span className="flex items-center justify-center w-full h-full">
+            <button
+              onClick={() => enabled && handleAsistencia(row as Student)}
+              disabled={!enabled}
+              title="Ver asistencia"
+              aria-label="Ver asistencia"
+              className="flex items-center justify-center w-[85%] h-[75%] rounded-md bg-blue-600 text-white hover:bg-blue-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Calendar className="h-4 w-4" />
+            </button>
+          </span>
+        )
+      },
+    },
+    {
+      field: "emergencia", headerName: "SOS", width: 70, sortable: false,
+      renderCell: ({ row }) => (
+        <span className="flex items-center justify-center w-full h-full">
+          <button
+            onClick={() => handleEmergencia(row as Student)}
+            title="Contacto de emergencia"
+            aria-label="Contacto de emergencia"
+            className="flex items-center justify-center w-[85%] h-[75%] rounded-md bg-red-600 text-white hover:bg-red-700 transition-colors"
+          >
+            <Siren className="h-4 w-4" />
+          </button>
+        </span>
+      ),
     },
     {
       field: "acciones", headerName: "", width: 50, sortable: false,
@@ -1010,6 +1047,14 @@ export function StudentsTable() {
             ))}
           </div>
         </div>
+        <div className="flex gap-2">
+        <Button variant="outline" size="sm" className="w-full md:w-auto lg:h-10" onClick={() => setIsSolicitudesOpen(true)}>
+          <Inbox className="h-4 w-4 mr-2" />
+          Solicitudes
+          {pendientes > 0 && (
+            <span className="ml-2 rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">{pendientes}</span>
+          )}
+        </Button>
         <Button
           size="sm"
           className="fixed bottom-24 right-4 w-16 h-16 rounded-full gap-1 bg-[var(--primary-color)] hover:bg-[var(--primary-color)] active:scale-90 lg:active:scale-95 transition-transform duration-100 lg:static lg:h-10 lg:w-[150px] lg:py-2 lg:rounded-md"
@@ -1018,6 +1063,7 @@ export function StudentsTable() {
           <Plus className="h-3.5 w-3.5" />
           <span className="hidden lg:inline">Nuevo alumno</span>
         </Button>
+        </div>
       </div>
 
       {isLoading ? (
@@ -1028,7 +1074,7 @@ export function StudentsTable() {
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:hidden">
             {sortedStudents.map((student) => (
-              <StudentMobileCard key={student.id} student={student} onEdit={handleEdit} onDelete={handleDelete} onProgreso={handleProgreso} hasPlan={alumnosConPlan.has(student.id)} />
+              <StudentMobileCard key={student.id} student={student} onEdit={handleEdit} onDelete={handleDelete} onProgreso={handleProgreso} onAsistencia={handleAsistencia} onEmergencia={handleEmergencia} hasPlan={alumnosConPlan.has(student.id)} />
             ))}
           </div>
           <div className="hidden lg:block">
@@ -1037,10 +1083,30 @@ export function StudentsTable() {
         </>
       )}
 
+      <SolicitudesDialog open={isSolicitudesOpen} onOpenChange={setIsSolicitudesOpen} />
       <StudentProgresoDialog student={selectedStudent} open={isProgresoOpen} onOpenChange={setIsProgresoOpen} />
       <AddStudentDialog open={isAddStudentOpen} onOpenChange={setIsAddStudentOpen} onStudentAdded={() => {}} />
       {selectedStudent && (
         <>
+          {alumnosConPlan.has(selectedStudent.id) && (
+            <PlanCalendarioDialog
+              key={selectedStudent.id}
+              open={isAsistenciaOpen}
+              onOpenChange={setIsAsistenciaOpen}
+              planId={alumnosConPlan.get(selectedStudent.id)!}
+              alumnoId={selectedStudent.id}
+              alumnoNombre={selectedStudent.nombre}
+            />
+          )}
+          <EmergencyContactDialog
+            open={isEmergenciaOpen}
+            onOpenChange={setIsEmergenciaOpen}
+            alumnoNombre={selectedStudent.nombre}
+            contactoNombre={selectedStudent.contacto_emergencia_nombre}
+            contactoTelefono={selectedStudent.contacto_emergencia_telefono}
+            salud={selectedStudent.salud}
+            onEdit={() => { setIsEmergenciaOpen(false); setIsEditStudentOpen(true) }}
+          />
           <EditStudentDialog
             open={isEditStudentOpen}
             onOpenChange={setIsEditStudentOpen}

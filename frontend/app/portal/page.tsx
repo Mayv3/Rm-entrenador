@@ -422,9 +422,9 @@ function PortalPageInner() {
 
   if (!student) return null
 
-  // Bloqueo duro: plan vencido y ya pasó el día 15 del mes → se deshabilita todo el perfil
+  // Bloqueo duro: plan vencido desde el día 11 del mes → se deshabilita todo el perfil
   // y solo se muestra el cartel para que regularice el pago.
-  const bloqueadoVencido = subscriptionStatus === "Vencido" && new Date().getDate() > 15
+  const bloqueadoVencido = subscriptionStatus === "Vencido" && new Date().getDate() >= 11
   if (bloqueadoVencido) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">

@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Loader2, Pencil } from "lucide-react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -24,12 +25,15 @@ interface Student {
   modalidad: string;
   fecha_de_nacimiento: string;
   telefono: string;
-  email: string;
+  email?: string;
   plan: string;
-  dias: string;
   fecha_de_inicio: string;
   ultima_antro: string;
   sexo: string;
+  contacto_emergencia_nombre?: string | null;
+  contacto_emergencia_telefono?: string | null;
+  salud?: string | null;
+  objetivo?: string | null;
 }
 
 interface EditStudentDialogProps {
@@ -52,11 +56,13 @@ export function EditStudentDialog({ open, onOpenChange, student, onStudentUpdate
     email: "",
     planUrl: "",
     planType: "google",
-    daysCount: 0,
-    time: "",
     startService: "",
     lastAntro: "",
     sexo: "",
+    emergencyName: "",
+    emergencyPhone: "",
+    salud: "",
+    objetivo: "",
   })
   const [isLoading, setIsLoading] = useState(false)
 
@@ -74,13 +80,6 @@ export function EditStudentDialog({ open, onOpenChange, student, onStudentUpdate
 
   useEffect(() => {
     if (student) {
-      const diasParts = (student.dias || "").split(' - ')
-      const hora = diasParts.length > 1 ? diasParts[1] : ''
-      const diasStr = diasParts[0] || ""
-      const countMatch = diasStr.match(/^(\d+)\s*días?/)
-      const daysCount = countMatch
-        ? parseInt(countMatch[1])
-        : diasStr.split(',').filter((d: string) => d.trim()).length
       setFormData({
         id: String(student.id),
         studentId: String(student.alumno_id),
@@ -91,11 +90,13 @@ export function EditStudentDialog({ open, onOpenChange, student, onStudentUpdate
         email: student.email || "",
         planUrl: student.plan || "",
         planType: "google",
-        daysCount,
-        time: hora,
         startService: formatDate(student.fecha_de_inicio),
         lastAntro: formatDate(student.ultima_antro),
         sexo: student.sexo || "",
+        emergencyName: student.contacto_emergencia_nombre || "",
+        emergencyPhone: student.contacto_emergencia_telefono || "",
+        salud: student.salud || "",
+        objetivo: student.objetivo || "",
       })
     }
   }, [student])
@@ -174,37 +175,10 @@ export function EditStudentDialog({ open, onOpenChange, student, onStudentUpdate
               </div>
             </div>
 
-            {/* Días de entrenamiento */}
-            <div className="grid gap-2">
-              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                Días de entrenamiento {formData.daysCount > 0 && <span className="text-[var(--primary-color)]">— {formData.daysCount} {formData.daysCount === 1 ? "día" : "días"}</span>}
-              </Label>
-              <div className="flex gap-2">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setFormData((p) => ({ ...p, daysCount: p.daysCount === n ? 0 : n }))}
-                    className={`flex-1 h-9 rounded-md border transition-colors cursor-pointer select-none ${
-                      n <= formData.daysCount
-                        ? "bg-[var(--primary-color)] border-[var(--primary-color)]"
-                        : "bg-muted border-border"
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {/* Horario + Inicio */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-1.5">
-                <Label htmlFor="time" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Horario</Label>
-                <Input id="time" name="time" type="time" value={formData.time} onChange={handleChange} className="h-9" required />
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="startService" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Fecha de inicio</Label>
-                <Input id="startService" name="startService" type="date" value={formData.startService} onChange={handleChange} className="h-9 w-full" />
-              </div>
+            {/* Fecha de inicio */}
+            <div className="grid gap-1.5">
+              <Label htmlFor="startService" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Fecha de inicio</Label>
+              <Input id="startService" name="startService" type="date" value={formData.startService} onChange={handleChange} className="h-9 w-full" />
             </div>
 
             {/* Nacimiento + Sexo */}
@@ -225,6 +199,28 @@ export function EditStudentDialog({ open, onOpenChange, student, onStudentUpdate
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            {/* Contacto de emergencia */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="emergencyName" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Contacto de emergencia</Label>
+                <Input id="emergencyName" name="emergencyName" value={formData.emergencyName} onChange={handleChange} placeholder="Nombre y vínculo" className="h-9" />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="emergencyPhone" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Tel. de emergencia</Label>
+                <Input id="emergencyPhone" name="emergencyPhone" type="tel" value={formData.emergencyPhone} onChange={handleChange} placeholder="+54 9 11..." className="h-9" />
+              </div>
+            </div>
+
+            {/* Salud + Objetivo */}
+            <div className="grid gap-1.5">
+              <Label htmlFor="salud" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Salud</Label>
+              <Textarea id="salud" name="salud" value={formData.salud} onChange={(e) => setFormData((p) => ({ ...p, salud: e.target.value }))} placeholder="Lesiones, enfermedades, alergias, medicación" rows={2} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="objetivo" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Objetivo</Label>
+              <Textarea id="objetivo" name="objetivo" value={formData.objetivo} onChange={(e) => setFormData((p) => ({ ...p, objetivo: e.target.value }))} rows={2} />
             </div>
 
           </div>

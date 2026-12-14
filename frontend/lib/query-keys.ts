@@ -1,5 +1,6 @@
 export const queryKeys = {
   students: ["students"] as const,
+  solicitudes: ["solicitudes"] as const,
   payments: ["payments"] as const,
   planes: ["planes"] as const,
   servicios: ["servicios"] as const,

@@ -1,16 +1,6 @@
 import { supabase } from "../lib/supabase.js";
 import { isMembershipExpired } from "../lib/membership.js";
 
-const daysMap = {
-  monday: "Lun",
-  tuesday: "Mar",
-  wednesday: "Mié",
-  thursday: "Jue",
-  friday: "Vie",
-  saturday: "Sáb",
-  sunday: "Dom",
-};
-
 export const getStudentByEmail = async (req, res) => {
   const { email } = req.query;
   if (!email) return res.status(400).json({ message: "Email requerido" });
@@ -24,17 +14,17 @@ export const getStudentByEmail = async (req, res) => {
 
   const student = data[0];
 
-  // Bloquear acceso al portal si la membresía venció hace más de 1 mes.
+  // Bloquear acceso al portal si el plan está vencido (ver lib/membership.js).
   const { data: pagos } = await supabase
     .from("pagos")
-    .select("fecha_de_vencimiento")
+    .select("fecha_de_vencimiento, modalidad")
     .eq("alumno_id", student.id);
 
   if (isMembershipExpired(pagos)) {
     return res.status(403).json({
       code: "MEMBERSHIP_EXPIRED",
       message:
-        "Tu membresía venció hace más de un mes. Contactá a tu entrenador para reactivar tu acceso.",
+        "Tu plan venció. Tenés que volver a pagar para habilitarlo.",
     });
   }
 
@@ -67,26 +57,16 @@ export const addClientSupabase = async (req, res) => {
         modality,
         name,
         planUrl,
-        daysCount,
-        schedule,
-        time,
         whatsapp,
         email,
         startService,
         lastAntro,
-        sexo
+        sexo,
+        emergencyName,
+        emergencyPhone,
+        salud,
+        objetivo
       } = clientData;
-
-      let scheduleString;
-      if (daysCount) {
-        scheduleString = `${daysCount} ${daysCount === 1 ? "día" : "días"} - ${time}`;
-      } else {
-        const selectedDays = Object.entries(schedule || {})
-          .filter(([_, value]) => value)
-          .map(([day]) => daysMap[day])
-          .join(", ");
-        scheduleString = selectedDays ? `${selectedDays} - ${time}` : "No definido";
-      }
 
       const newClient = {
         nombre: name,
@@ -95,10 +75,13 @@ export const addClientSupabase = async (req, res) => {
         telefono: whatsapp || null,
         email: email || null,
         plan: planUrl || null,
-        dias: scheduleString,
         fecha_de_inicio: startService || null,
         ultima_antro: lastAntro || null,
         sexo: sexo || null,
+        contacto_emergencia_nombre: emergencyName || null,
+        contacto_emergencia_telefono: emergencyPhone || null,
+        salud: salud || null,
+        objetivo: objetivo || null,
       };
 
       const { data, error } = await supabase
@@ -227,24 +210,14 @@ export const updateClientSupabase = async (req, res) => {
       whatsapp,
       email,
       planUrl,
-      daysCount,
-      schedule,
-      time,
       startService,
       lastAntro,
-      sexo
+      sexo,
+      emergencyName,
+      emergencyPhone,
+      salud,
+      objetivo
     } = clientData;
-
-    let scheduleString;
-    if (daysCount) {
-      scheduleString = `${daysCount} ${daysCount === 1 ? "día" : "días"} - ${time}`;
-    } else {
-      const selectedDays = Object.entries(schedule || {})
-        .filter(([_, value]) => value)
-        .map(([day]) => daysMap[day])
-        .join(", ");
-      scheduleString = selectedDays ? `${selectedDays} - ${time}` : "No definido";
-    }
 
     const updatedClient = {
       nombre: name,
@@ -253,10 +226,13 @@ export const updateClientSupabase = async (req, res) => {
       telefono: whatsapp,
       email: email || null,
       plan: planUrl,
-      dias: scheduleString,
       fecha_de_inicio: startService || null,
       ultima_antro: lastAntro || null,
       sexo: sexo || null,
+      contacto_emergencia_nombre: emergencyName || null,
+      contacto_emergencia_telefono: emergencyPhone || null,
+      salud: salud || null,
+      objetivo: objetivo || null,
     };
 
     const { error: updateError } = await supabase
