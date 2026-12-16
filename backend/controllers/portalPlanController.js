@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabase.js";
 import { cache } from "../lib/cache.js";
+import { programarRecap } from "../lib/recapStore.js";
 
 // Una serie está "completa" si tiene peso, reps y rpe (mismo criterio que el front).
 function serieCompleta(s) {
@@ -583,6 +584,7 @@ export async function upsertPortalSesion(req, res) {
   // El estado de las sesiones cambió → la lista del entrenador (que deriva necesita_nueva
   // de las sesiones completadas) quedó desactualizada. Invalidar su cache.
   cache.del("planificaciones");
+  programarRecap(alumnoId);
 
   return res.json(data);
 }

@@ -19,6 +19,7 @@ import { FileText, LogOut, MessageSquare, ArrowLeft, Loader2, Download, Eye, Tre
 import { ModeToggle } from "@/components/mode-toggle"
 import { StudentPlanificacionSection } from "@/components/portal/student-planificacion-section"
 import { ManualViewer } from "@/components/manual/manual-viewer"
+import { RMRecap } from "@/components/portal/rm-recap"
 import { SaveStatusIndicator } from "@/components/portal/save-status-indicator"
 import { StudentProfileCustomizer } from "@/components/portal/student-profile-customizer"
 import { supabase } from "@/lib/supabase-client"
@@ -700,6 +701,8 @@ function PortalPageInner() {
             </div>
           )}
         </div>
+
+        <RMRecap key={student.id} id={student.id} nombre={student.nombre} preview={isPreview} theme={pinkThemeVars ?? accentThemeVars} />
 
         {/* Manual de uso */}
         <button

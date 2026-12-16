@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabase.js";
 import { cache } from "../lib/cache.js";
+import { programarRecap } from "../lib/recapStore.js";
 
 // Claves de cache
 const KEYS = {
@@ -815,7 +816,7 @@ export async function deleteDia(req, res) {
   // mientras existan sesiones apuntándolo.
   const { data: sesiones, error: sesionesError } = await supabase
     .from("entrenamiento_sesiones")
-    .select("id")
+    .select("id, alumno_id")
     .eq("dia_id", diaId);
   if (sesionesError) return res.status(500).json({ error: sesionesError.message });
 
@@ -833,6 +834,8 @@ export async function deleteDia(req, res) {
       .delete()
       .in("id", sesionIds);
     if (delSesError) return res.status(500).json({ error: delSesError.message });
+    // Se borraron entrenamientos: el recap de esos alumnos cambió.
+    for (const alumnoId of new Set(sesiones.map((s) => s.alumno_id))) programarRecap(alumnoId);
   }
 
   const { error } = await supabase
