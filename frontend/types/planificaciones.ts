@@ -31,6 +31,21 @@ export interface PlanSemana {
   notas_profesor: string | null
 }
 
+// Los ejercicios con el mismo `orden` y un tipo de bloque forman un bloque: una sola dosificación
+// para todos y un único tilde del alumno.
+export const TIPOS_BLOQUE = [
+  { value: "aerobico", label: "Aeróbico" },
+  { value: "core", label: "Core" },
+  { value: "complex", label: "Complex" },
+  { value: "wod", label: "WOD" },
+  { value: "amrap", label: "AMRAP" },
+  { value: "tabata", label: "Tabata" },
+] as const
+export type TipoBloque = (typeof TIPOS_BLOQUE)[number]["value"]
+
+export const tipoBloqueLabel = (tipo: string | null | undefined): string =>
+  TIPOS_BLOQUE.find((t) => t.value === tipo)?.label ?? "Aeróbico"
+
 export interface PlanEjercicio {
   id: number
   planificacion_dia_id: number
@@ -38,7 +53,9 @@ export interface PlanEjercicio {
   categoria: string
   orden: number
   series: number
+  /** true cuando el ejercicio va en un bloque (tipo_bloque no nulo). */
   es_aerobico: boolean
+  tipo_bloque: TipoBloque | null
   notas_profesor: string | null
   ejercicios: Ejercicio
   semanas: PlanSemana[]

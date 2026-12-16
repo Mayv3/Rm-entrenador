@@ -40,6 +40,8 @@ export interface EntrenamientoHoy {
     hoja_id: number | null
     semana: number
     estado: string | null
+    iniciado_at?: string | null
+    finalizado_at?: string | null
     planificacion_dias: { numero_dia: number; nombre: string | null } | null
     planificacion_hojas: { nombre: string | null } | null
   } | null
@@ -77,6 +79,13 @@ export function labelFecha(iso: string, hoy: string): string {
 export function formatHora(iso: string | null): string | null {
   if (!iso) return null
   return new Date(iso).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })
+}
+
+// Tiempo del cronómetro del alumno. Solo existe en los días que completó desde el portal.
+export function formatDuracion(sesion: EntrenamientoHoy["sesion"]): string | null {
+  if (!sesion?.iniciado_at || !sesion.finalizado_at) return null
+  const min = Math.max(1, Math.round((new Date(sesion.finalizado_at).getTime() - new Date(sesion.iniciado_at).getTime()) / 60000))
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`
 }
 
 export const ESTADO_FLAGS: { key: keyof NonNullable<EntrenamientoHoy["estado_diario"]>; label: string; icon: typeof Moon; cls: string }[] = [

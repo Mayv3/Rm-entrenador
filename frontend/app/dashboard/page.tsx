@@ -100,6 +100,7 @@ export default function Dashboard() {
 
   const handleLogout = () => {
     localStorage.removeItem("isAuthenticated");
+    void fetch("/api/login", { method: "DELETE", keepalive: true });
     router.push("/landing.html");
   };
 

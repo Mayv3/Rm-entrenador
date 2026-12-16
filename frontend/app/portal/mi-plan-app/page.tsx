@@ -166,7 +166,8 @@ export default function MiPlanAppPage() {
         </div>
       </header>
 
-      <main className="max-w-lg mx-auto px-4 py-6">
+      {/* 69px = alto del header fijo de arriba */}
+      <main className="max-w-lg mx-auto px-4 py-6 [--crono-top:69px]">
         <StudentPlanificacionSection
           studentId={student.id}
           onCanGoBackChange={setCanBack}

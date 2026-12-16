@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabase.js";
 import { cache } from "../lib/cache.js";
+import { normalizarBloque } from "../lib/bloques.js";
 
 const KEYS = {
   plantillas: "plantillas",
@@ -65,11 +66,11 @@ async function buildDataFromHoja(hojaId) {
             ejercicio_id: e.ejercicio_id,
             categoria: e.categoria,
             orden: e.orden,
-            notas_profesor: e.notas_profesor ?? null,
-            es_aerobico: e.es_aerobico ?? false,
+            // Las plantillas no guardan notas del profe.
+            tipo_bloque: normalizarBloque(e).tipo_bloque,
             semanas: semanas
               .filter((s) => s.planificacion_ejercicio_id === e.id)
-              .map((s) => ({ semana: s.semana, dosis: s.dosis, rpe: s.rpe, notas_profesor: s.notas_profesor ?? null })),
+              .map((s) => ({ semana: s.semana, dosis: s.dosis, rpe: s.rpe })),
           })),
       })),
     }],
@@ -143,10 +144,10 @@ async function buildDataFromPlan(planId) {
               ejercicio_id: e.ejercicio_id,
               categoria: e.categoria,
               orden: e.orden,
-              notas_profesor: e.notas_profesor ?? null,
+              tipo_bloque: normalizarBloque(e).tipo_bloque,
               semanas: semanas
                 .filter((s) => s.planificacion_ejercicio_id === e.id)
-                .map((s) => ({ semana: s.semana, dosis: s.dosis, rpe: s.rpe, notas_profesor: s.notas_profesor ?? null })),
+                .map((s) => ({ semana: s.semana, dosis: s.dosis, rpe: s.rpe })),
             })),
         })),
     })),
@@ -473,8 +474,8 @@ async function insertHojaTree(planificacionId, hojaNode, semanasTotal, numero, n
         ejercicio_id: e.ejercicio_id,
         categoria: e.categoria ?? "A",
         orden: e.orden ?? 0,
-        notas_profesor: e.notas_profesor ?? null,
-        es_aerobico: e.es_aerobico ?? false,
+        // Plantillas viejas pueden traer notas: no se copian al plan.
+        ...normalizarBloque(e),
       })
       ejNodes.push(e)
     })
@@ -503,7 +504,6 @@ async function insertHojaTree(planificacionId, hojaNode, semanasTotal, numero, n
         semana: s,
         dosis: found?.dosis ?? null,
         rpe: found?.rpe ?? null,
-        notas_profesor: found?.notas_profesor ?? null,
       })
     }
   })

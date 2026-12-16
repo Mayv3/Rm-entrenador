@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Loader } from "@/components/ui/loader"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { queryKeys } from "@/lib/query-keys"
+import { tipoBloqueLabel } from "@/types/planificaciones"
 import { formatFechaEntreno } from "@/lib/fecha-entreno"
 import { TrendingUp, AlertTriangle, StickyNote, Loader2, SkipForward, Undo2, CheckCircle2, Activity } from "lucide-react"
 import type { Planificacion } from "@/types/planificaciones"
@@ -366,7 +367,7 @@ export function PlanProgresoDialog({
                                   {ej.es_aerobico && (
                                     <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-500/15 text-sky-500 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide">
                                       <Activity className="h-2.5 w-2.5" />
-                                      Aeróbico
+                                      {tipoBloqueLabel(ej.tipo_bloque)}
                                     </span>
                                   )}
                                 </span>

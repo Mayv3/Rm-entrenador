@@ -21,24 +21,28 @@ import { ExerciseListDialog } from "./exercise-list-dialog"
 import { MovilidadSection } from "./movilidad-section"
 import { PlanProgresoDialog } from "./plan-progreso-dialog"
 import { exportPlanToPdf } from "./export-plan-pdf"
-import type { Planificacion, Ejercicio } from "@/types/planificaciones"
+import type { Planificacion, Ejercicio, TipoBloque } from "@/types/planificaciones"
 import { CATEGORIA_ROW_STYLE } from "@/types/planificaciones"
 
 
 export type SemanaLocal = { dosis: string; rpe: string; notas: string }
-export type EjercicioLocal = { categoria: string; notas_profesor: string; series: number; es_aerobico: boolean; semanas: Record<number, SemanaLocal> }
+export type EjercicioLocal = { categoria: string; notas_profesor: string; series: number; es_aerobico: boolean; tipo_bloque: TipoBloque | null; semanas: Record<number, SemanaLocal> }
 export type PendingEjercicio = {
   tempId: string
   ejercicio: Ejercicio
   categoria: string
   notas_profesor: string
   series: number
-  es_aerobico: boolean
+  tipo_bloque: TipoBloque | null
   dosis: Record<number, string>
   rpe: Record<number, string>
   notas: Record<number, string>
   orden: number
 }
+
+// Tipo de bloque guardado de un ejercicio (los aeróbicos viejos sin tipo cuentan como "aerobico").
+const tipoBloqueGuardado = (ej: { tipo_bloque?: TipoBloque | null; es_aerobico?: boolean }): TipoBloque | null =>
+  ej.tipo_bloque ?? (ej.es_aerobico ? "aerobico" : null)
 
 interface PlanBuilderProps {
   planId: number
@@ -151,7 +155,8 @@ export function PlanBuilder({ planId, onBack, plantillaId }: PlanBuilderProps) {
           categoria: ej.categoria,
           notas_profesor: ej.notas_profesor ?? "",
           series: ej.series ?? 3,
-          es_aerobico: ej.es_aerobico ?? false,
+          es_aerobico: tipoBloqueGuardado(ej) !== null,
+          tipo_bloque: tipoBloqueGuardado(ej),
           semanas: Object.fromEntries(
             ej.semanas.map((s) => [s.semana, { dosis: s.dosis ?? "", rpe: s.rpe?.toString() ?? "", notas: s.notas_profesor ?? "" }])
           ),
@@ -206,7 +211,8 @@ export function PlanBuilder({ planId, onBack, plantillaId }: PlanBuilderProps) {
               categoria: ej.categoria,
               notas_profesor: ej.notas_profesor ?? "",
               series: ej.series ?? 3,
-              es_aerobico: ej.es_aerobico ?? false,
+              es_aerobico: tipoBloqueGuardado(ej) !== null,
+              tipo_bloque: tipoBloqueGuardado(ej),
               semanas: Object.fromEntries(
                 ej.semanas.map((s) => [s.semana, { dosis: s.dosis ?? "", rpe: s.rpe?.toString() ?? "", notas: s.notas_profesor ?? "" }])
               ),
@@ -279,11 +285,12 @@ export function PlanBuilder({ planId, onBack, plantillaId }: PlanBuilderProps) {
     markDirty()
   }
 
-  // ── Cambios en "es aeróbico" ─────────────────────────────────────────────────
-  const handleEsAerobicoChange = (planEjId: number, es_aerobico: boolean) => {
+  // ── Cambios en el tipo de bloque ─────────────────────────────────────────────
+  // es_aerobico queda en true siempre que haya tipo: el registro del alumno lo usa para todos los bloques.
+  const handleTipoBloqueChange = (planEjId: number, tipo_bloque: TipoBloque | null) => {
     setLocalData((prev) => ({
       ...prev,
-      [planEjId]: { ...prev[planEjId], es_aerobico },
+      [planEjId]: { ...prev[planEjId], tipo_bloque, es_aerobico: tipo_bloque !== null },
     }))
     markDirty()
   }
@@ -333,7 +340,7 @@ export function PlanBuilder({ planId, onBack, plantillaId }: PlanBuilderProps) {
       const categorias: { planificacion_ejercicio_id: number; categoria: string }[] = []
       const notasProfesor: { planificacion_ejercicio_id: number; notas_profesor: string }[] = []
       const seriesUpdates: { planificacion_ejercicio_id: number; series: number }[] = []
-      const esAerobicoUpdates: { planificacion_ejercicio_id: number; es_aerobico: boolean }[] = []
+      const bloqueUpdates: { planificacion_ejercicio_id: number; tipo_bloque: TipoBloque | null }[] = []
 
       plan.hojas.flatMap((h) => h.dias).forEach((dia) => {
         dia.ejercicios.forEach((ej) => {
@@ -348,8 +355,8 @@ export function PlanBuilder({ planId, onBack, plantillaId }: PlanBuilderProps) {
           if ((local.series ?? 3) !== (ej.series ?? 3)) {
             seriesUpdates.push({ planificacion_ejercicio_id: ej.id, series: local.series ?? 3 })
           }
-          if ((local.es_aerobico ?? false) !== (ej.es_aerobico ?? false)) {
-            esAerobicoUpdates.push({ planificacion_ejercicio_id: ej.id, es_aerobico: local.es_aerobico ?? false })
+          if ((local.tipo_bloque ?? null) !== tipoBloqueGuardado(ej)) {
+            bloqueUpdates.push({ planificacion_ejercicio_id: ej.id, tipo_bloque: local.tipo_bloque ?? null })
           }
           for (let s = 1; s <= 6; s++) {
             const localSem = local.semanas[s]
@@ -370,7 +377,7 @@ export function PlanBuilder({ planId, onBack, plantillaId }: PlanBuilderProps) {
         })
       })
 
-      const pendingByDayPayload: Record<string, { ejercicio_id: number; categoria: string; orden: number; series: number; es_aerobico: boolean; notas_profesor: string | null; semanas: { semana: number; dosis: string | null; rpe: number | null; notas_profesor: string | null }[] }[]> = {}
+      const pendingByDayPayload: Record<string, { ejercicio_id: number; categoria: string; orden: number; series: number; tipo_bloque: TipoBloque | null; notas_profesor: string | null; semanas: { semana: number; dosis: string | null; rpe: number | null; notas_profesor: string | null }[] }[]> = {}
       for (const [diaId, pending] of Object.entries(snapshotPendingByDay)) {
         if (!pending.length) continue
         pendingByDayPayload[diaId] = [...pending]
@@ -379,7 +386,7 @@ export function PlanBuilder({ planId, onBack, plantillaId }: PlanBuilderProps) {
             categoria: p.categoria || "",
             orden: p.orden ?? i,
             series: p.series ?? 3,
-            es_aerobico: p.es_aerobico ?? false,
+            tipo_bloque: p.tipo_bloque ?? null,
             notas_profesor: p.notas_profesor || null,
             semanas: [1, 2, 3, 4, 5, 6].map((s) => ({
               semana: s,
@@ -403,7 +410,7 @@ export function PlanBuilder({ planId, onBack, plantillaId }: PlanBuilderProps) {
           categorias,
           notasProfesor,
           seriesUpdates,
-          esAerobicoUpdates,
+          bloqueUpdates,
           deletes: snapshotPendingDeletes,
           orden: ordenItems,
         }
@@ -1061,7 +1068,7 @@ export function PlanBuilder({ planId, onBack, plantillaId }: PlanBuilderProps) {
                 onCategoriaChange={handleCategoriaChange}
                 onNotasProfesorChange={handleNotasProfesorChange}
                 onSeriesChange={handleSeriesChange}
-                onEsAerobicoChange={handleEsAerobicoChange}
+                onTipoBloqueChange={handleTipoBloqueChange}
                 onPendingChange={(p) => handlePendingChange(dia.id, p)}
                 onOrderChange={(planEjId, orden) => handleOrderChange(dia.id, planEjId, orden)}
                 onDeleteEj={handleDeleteEj}

@@ -4,14 +4,13 @@ import React, { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Trash2, Youtube, ChevronDown, ChevronUp, Loader2, GripVertical, Pencil, Plus, ArrowUp, ArrowDown, Copy, ListOrdered } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import axios from "axios"
 import { useQueryClient } from "@tanstack/react-query"
 import { queryKeys } from "@/lib/query-keys"
-import type { Planificacion } from "@/types/planificaciones"
-import { CATEGORIA_ROW_STYLE } from "@/types/planificaciones"
+import type { Planificacion, TipoBloque } from "@/types/planificaciones"
+import { CATEGORIA_ROW_STYLE, TIPOS_BLOQUE, tipoBloqueLabel } from "@/types/planificaciones"
 import type { PlanDia, PlanEjercicio } from "@/types/planificaciones"
 import type { EjercicioLocal, PendingEjercicio } from "./plan-builder"
 
@@ -21,6 +20,7 @@ const DOSIS_INPUT_CLASS = "h-7 text-xs text-center px-1 placeholder:text-gray-30
 const SERIES_SELECT_CLASS = "h-7 w-14 text-xs px-1 shrink-0 mx-auto"
 const RPE_SELECT_CLASS = "h-7 w-10 text-xs px-1 shrink-0"
 type OrderOption = { orden: number; label: string }
+
 const esActivador = (categoria: string | null | undefined) => categoria === "ACTIVADOR"
 
 // Nombres de más de 2 palabras colapsan a 2 renglones — solo en mobile (<md).
@@ -44,7 +44,7 @@ interface DayBlockProps {
   onCategoriaChange: (planEjId: number, categoria: string) => void
   onNotasProfesorChange: (planEjId: number, value: string) => void
   onSeriesChange: (planEjId: number, series: number) => void
-  onEsAerobicoChange: (planEjId: number, es_aerobico: boolean) => void
+  onTipoBloqueChange: (planEjId: number, tipo: TipoBloque | null) => void
   onPendingChange: (pending: PendingEjercicio[]) => void
   onOrderChange: (planEjId: number, orden: number) => void
   onDeleteEj: (planEjId: number) => void
@@ -60,7 +60,7 @@ interface DayBlockProps {
 
 export function DayBlock({
   dia, planId, localData, pending, isActive, onActivate, onDeleted,
-  onSemanaChange, onCategoriaChange, onNotasProfesorChange, onSeriesChange, onEsAerobicoChange, onPendingChange, onOrderChange, onDeleteEj, onReplaceEj, onOpenLibrary,
+  onSemanaChange, onCategoriaChange, onNotasProfesorChange, onSeriesChange, onTipoBloqueChange, onPendingChange, onOrderChange, onDeleteEj, onReplaceEj, onOpenLibrary,
   canMoveUp, canMoveDown, onMoveUp, onMoveDown, onDuplicate, duplicating,
 }: DayBlockProps) {
   const queryClient = useQueryClient()
@@ -93,10 +93,15 @@ export function DayBlock({
     })
   }, [dia.ejercicios])
 
-  const esAerobicoGuardado = (ej: PlanEjercicio) => localData[ej.id]?.es_aerobico ?? ej.es_aerobico ?? false
+  const tipoGuardado = (ej: PlanEjercicio): TipoBloque | null => {
+    const local = localData[ej.id]
+    if (local) return local.tipo_bloque ?? null
+    return ej.tipo_bloque ?? (ej.es_aerobico ? "aerobico" : null)
+  }
+  const esAerobicoGuardado = (ej: PlanEjercicio) => tipoGuardado(ej) !== null
 
-  // Elegir un orden ocupado intercambia los ejercicios, salvo aeróbico → aeróbico:
-  // ahí comparten el orden y forman un bloque que el alumno tilda de una sola vez.
+  // Elegir un orden ocupado intercambia los ejercicios, salvo bloque → bloque:
+  // ahí comparten el orden y forman un bloque (una dosificación, un tilde del alumno).
   const handleOrdenChange = (planEjId: number, orden: number) => {
     const actual = orderedEjs.find((ej) => ej.id === planEjId)
     if (!actual || actual.orden === orden) return
@@ -105,6 +110,9 @@ export function DayBlock({
     )
     const uneBloque = esAerobicoGuardado(actual) && ocupantes.some(esAerobicoGuardado)
     const intercambiado = uneBloque ? undefined : ocupantes[0]
+    // Al sumarse a un bloque existente toma su tipo: un bloque tiene un solo tipo.
+    const tipoDestino = uneBloque ? tipoGuardado(ocupantes.find(esAerobicoGuardado)!) : null
+    if (tipoDestino && tipoDestino !== tipoGuardado(actual)) onTipoBloqueChange(planEjId, tipoDestino)
 
     setOrderedEjs((prev) => prev
       .map((ej) => {
@@ -134,7 +142,7 @@ export function DayBlock({
         categoria: "",
         notas_profesor: "",
         series: 3,
-        es_aerobico: false,
+        tipo_bloque: null,
         dosis: {},
         rpe: {},
         notas: {},
@@ -197,23 +205,25 @@ export function DayBlock({
     onDeleteEj(planEjId)
   }
 
-  const setPendingField = (tempId: string, field: "categoria" | "dosis" | "rpe" | "notas_profesor" | "notas_semana" | "series" | "orden", semana: number | null, value: string) => {
+  const setPendingField = (tempId: string | string[], field: "categoria" | "dosis" | "rpe" | "notas_profesor" | "notas_semana" | "series" | "orden", semana: number | null, value: string) => {
+    // Acepta varios ids: la dosificación de un bloque se escribe en todos sus ejercicios de una vez.
+    const ids = new Set(Array.isArray(tempId) ? tempId : [tempId])
     if (field === "series") {
       const n = Math.max(1, Math.min(8, parseInt(value) || 3))
-      onPendingChange(pending.map((p) => (p.tempId === tempId ? { ...p, series: n } : p)))
+      onPendingChange(pending.map((p) => (ids.has(p.tempId) ? { ...p, series: n } : p)))
       return
     }
     if (field === "categoria") {
-      onPendingChange(pending.map((p) => (p.tempId === tempId ? { ...p, categoria: value } : p)))
+      onPendingChange(pending.map((p) => (ids.has(p.tempId) ? { ...p, categoria: value } : p)))
       return
     }
     if (field === "orden") {
       const orden = Math.max(0, Math.min(9, Number(value) - 1))
-      onPendingChange(pending.map((p) => (p.tempId === tempId ? { ...p, orden } : p)))
+      onPendingChange(pending.map((p) => (ids.has(p.tempId) ? { ...p, orden } : p)))
       return
     }
     onPendingChange(pending.map((p) => {
-      if (p.tempId !== tempId) return p
+      if (!ids.has(p.tempId)) return p
       if (field === "notas_profesor") return { ...p, notas_profesor: value }
       if (field === "dosis" && semana !== null) {
         const newDosis = { ...p.dosis }
@@ -247,10 +257,6 @@ export function DayBlock({
     }))
   }
 
-  const setPendingEsAerobico = (tempId: string, es_aerobico: boolean) => {
-    onPendingChange(pending.map((p) => (p.tempId === tempId ? { ...p, es_aerobico } : p)))
-  }
-
   const removePending = (tempId: string) => onPendingChange(pending.filter((p) => p.tempId !== tempId))
 
   const setPendingOrden = (tempId: string, orden: number) => {
@@ -260,15 +266,16 @@ export function DayBlock({
     const savedOcupante = orderedEjs.find((ej) =>
       !esActivador(localData[ej.id]?.categoria ?? ej.categoria) && ej.orden === orden
     )
-    const uneBloque = actual.es_aerobico && (
-      pending.some((p) => p.tempId !== tempId && !esActivador(p.categoria) && p.orden === orden && p.es_aerobico) ||
-      orderedEjs.some((ej) => !esActivador(localData[ej.id]?.categoria ?? ej.categoria) && ej.orden === orden && esAerobicoGuardado(ej))
-    )
+    const pendingEnBloque = pending.find((p) => p.tempId !== tempId && !esActivador(p.categoria) && p.orden === orden && p.tipo_bloque !== null)
+    const savedEnBloque = orderedEjs.find((ej) => !esActivador(localData[ej.id]?.categoria ?? ej.categoria) && ej.orden === orden && esAerobicoGuardado(ej))
+    const uneBloque = actual.tipo_bloque !== null && (!!pendingEnBloque || !!savedEnBloque)
     const pendingIntercambiado = uneBloque ? undefined : pendingOcupante
     const savedIntercambiado = uneBloque ? undefined : savedOcupante
+    // Al sumarse a un bloque existente toma su tipo.
+    const tipoDestino = uneBloque ? (pendingEnBloque?.tipo_bloque ?? (savedEnBloque ? tipoGuardado(savedEnBloque) : null)) : null
 
     onPendingChange(pending.map((p) => {
-      if (p.tempId === tempId) return { ...p, orden }
+      if (p.tempId === tempId) return { ...p, orden, tipo_bloque: tipoDestino ?? p.tipo_bloque }
       if (p.tempId === pendingIntercambiado?.tempId) return { ...p, orden: actual.orden }
       return p
     }))
@@ -284,7 +291,7 @@ export function DayBlock({
     return a.orden - b.orden
   })
 
-  // Renumera 1, 2, 3...; los aeróbicos que comparten orden (bloque) reciben el mismo número.
+  // Renumera 1, 2, 3...; los ejercicios de bloque que comparten orden reciben el mismo número.
   const normalizarOrden = () => {
     const numeroPorBloque = new Map<number, number>()
     let siguiente = 0
@@ -304,7 +311,7 @@ export function DayBlock({
 
     const pendientesRegulares = pending.filter((p) => !esActivador(p.categoria))
     if (pendientesRegulares.length > 0) {
-      const pendingOrden = new Map(pendientesRegulares.map((p) => [p.tempId, numerar(p.orden, p.es_aerobico)]))
+      const pendingOrden = new Map(pendientesRegulares.map((p) => [p.tempId, numerar(p.orden, p.tipo_bloque !== null)]))
       onPendingChange(pending.map((p) => ({ ...p, orden: pendingOrden.get(p.tempId) ?? p.orden })))
     }
   }
@@ -317,24 +324,71 @@ export function DayBlock({
     return { orden, label: nombres.length ? `${orden + 1} - ${nombres.join(", ")}` : `${orden + 1} - Sin asignar` }
   })
 
-  // Órdenes con 2+ aeróbicos: en el portal el alumno los ve como un solo bloque.
-  const ordenesEnBloque = (() => {
-    const conteo = new Map<number, number>()
-    const sumar = (orden: number) => conteo.set(orden, (conteo.get(orden) ?? 0) + 1)
-    orderedEjs
-      .filter((ej) => !esActivador(localData[ej.id]?.categoria ?? ej.categoria) && esAerobicoGuardado(ej))
-      .forEach((ej) => sumar(ej.orden))
-    pending.filter((p) => !esActivador(p.categoria) && p.es_aerobico).forEach((p) => sumar(p.orden))
-    return new Set([...conteo].filter(([, n]) => n >= 2).map(([orden]) => orden))
+  // ── Filas de la tabla: guardadas + pendientes, ordenadas juntas por orden ────────
+  // Los ejercicios de un bloque (mismo orden y mismo tipo) quedan contiguos y comparten
+  // la celda de dosificación: se escribe una sola vez para todo el bloque.
+  type Fila = { kind: "saved"; key: string; ej: PlanEjercicio } | { kind: "pending"; key: string; p: PendingEjercicio }
+  const filaCategoria = (f: Fila) => (f.kind === "saved" ? (localData[f.ej.id]?.categoria ?? f.ej.categoria) : f.p.categoria)
+  const filaOrden = (f: Fila) => (f.kind === "saved" ? f.ej.orden : f.p.orden)
+  const filaTipo = (f: Fila): TipoBloque | null => (f.kind === "saved" ? tipoGuardado(f.ej) : f.p.tipo_bloque)
+
+  const filas: Fila[] = [
+    ...displayEjs.map((ej): Fila => ({ kind: "saved", key: `ej-${ej.id}`, ej })),
+    ...pending.map((p): Fila => ({ kind: "pending", key: p.tempId, p })),
+  ].sort((a, b) => {
+    const aAct = esActivador(filaCategoria(a))
+    const bAct = esActivador(filaCategoria(b))
+    if (aAct !== bAct) return aAct ? -1 : 1
+    return filaOrden(a) - filaOrden(b)
+  })
+
+  const bloqueDeFila: { lider: boolean; miembros: Fila[] }[] = []
+  for (let i = 0; i < filas.length; ) {
+    const f = filas[i]
+    const tipo = filaTipo(f)
+    let j = i + 1
+    if (tipo && !esActivador(filaCategoria(f))) {
+      while (
+        j < filas.length &&
+        !esActivador(filaCategoria(filas[j])) &&
+        filaTipo(filas[j]) === tipo &&
+        filaOrden(filas[j]) === filaOrden(f)
+      ) j++
+    }
+    const miembros = filas.slice(i, j)
+    miembros.forEach((_, k) => bloqueDeFila.push({ lider: k === 0, miembros }))
+    i = j
+  }
+
+  // Dosis ya usadas en bloques de este día: se ofrecen como sugerencias al escribir.
+  const dosisListId = `dosis-bloque-${dia.id}`
+  const dosisSugeridas = (() => {
+    const set = new Set<string>()
+    filas.forEach((f) => {
+      if (!filaTipo(f)) return
+      if (f.kind === "saved") Object.values(localData[f.ej.id]?.semanas ?? {}).forEach((sem) => sem.dosis && set.add(sem.dosis))
+      else Object.values(f.p.dosis).forEach((d) => d && set.add(d))
+    })
+    return [...set].slice(0, 30)
   })()
 
-  const allAerobico = totalCount > 0 &&
-    orderedEjs.every((e) => localData[e.id]?.es_aerobico ?? e.es_aerobico ?? false) &&
-    pending.every((p) => p.es_aerobico)
+  // Escribe dosis/RPE en todos los ejercicios del bloque (guardados y pendientes).
+  const cambiarSemanaBloque = (miembros: Fila[], semana: number, field: "dosis" | "rpe" | "notas", value: string) => {
+    miembros.forEach((m) => { if (m.kind === "saved") onSemanaChange(m.ej.id, semana, field, value) })
+    const ids = miembros.flatMap((m) => (m.kind === "pending" ? [m.p.tempId] : []))
+    if (ids.length > 0) setPendingField(ids, field === "notas" ? "notas_semana" : field, semana, value)
+  }
 
-  const handleToggleAllAerobico = (value: boolean) => {
-    orderedEjs.forEach((e) => onEsAerobicoChange(e.id, value))
-    if (pending.length > 0) onPendingChange(pending.map((p) => ({ ...p, es_aerobico: value })))
+  // Elegir un tipo lo aplica a todo el bloque (mismo orden y ya en bloque): un bloque tiene un solo tipo.
+  const cambiarTipo = (fila: Fila, tipo: TipoBloque | null) => {
+    const orden = filaOrden(fila)
+    const companeros = tipo === null ? [] : filas.filter((x) =>
+      x !== fila && !esActivador(filaCategoria(x)) && filaOrden(x) === orden && filaTipo(x) !== null
+    )
+    const objetivo = [fila, ...companeros]
+    objetivo.forEach((x) => { if (x.kind === "saved") onTipoBloqueChange(x.ej.id, tipo) })
+    const ids = new Set(objetivo.flatMap((x) => (x.kind === "pending" ? [x.p.tempId] : [])))
+    if (ids.size > 0) onPendingChange(pending.map((p) => (ids.has(p.tempId) ? { ...p, tipo_bloque: tipo } : p)))
   }
 
   return (
@@ -421,23 +475,16 @@ export function DayBlock({
           <div className="overflow-x-auto">
             {/* table-fixed + anchos porcentuales: las columnas reparten el ancho
                 disponible en vez de quedar clavadas y dejar hueco a la derecha. */}
+            <datalist id={dosisListId}>
+              {dosisSugeridas.map((d) => <option key={d} value={d} />)}
+            </datalist>
             <table className="w-full table-fixed text-xs min-w-[1150px]">
               <thead>
                 <tr className="border-b bg-muted/30">
                   <th className="px-1 py-2 w-[72px]" />
                   <th className="px-3 py-2 text-left font-medium text-muted-foreground w-[17%]">Ejercicio</th>
                   <th className="px-1 py-2 text-center font-medium text-muted-foreground w-[58px]">Orden</th>
-                  <th className="px-1 py-2 text-center font-medium text-muted-foreground w-[44px]" title="Marcar todos como aeróbico">
-                    <div className="flex items-center justify-center gap-1">
-                      <Checkbox
-                        checked={allAerobico}
-                        disabled={totalCount === 0}
-                        onCheckedChange={(v) => handleToggleAllAerobico(v === true)}
-                        className="rounded-[3px]"
-                      />
-                      <span>Aer.</span>
-                    </div>
-                  </th>
+                  <th className="px-1 py-2 text-center font-medium text-muted-foreground w-[104px]" title="Tipo de bloque: los ejercicios con el mismo orden y tipo comparten una sola dosificación">Bloque</th>
                   <th className="px-2 py-2 text-center font-medium text-muted-foreground w-[68px]">Series</th>
                   {SEMANAS.map((s) => (
                     <th key={s} className="px-2 py-2 text-center font-medium text-muted-foreground">
@@ -455,28 +502,39 @@ export function DayBlock({
                       </tr>
                     )}
 
-                    {displayEjs.map((ej) => (
-                      <ExerciseRow
-                        key={ej.id}
-                        ej={ej}
-                        localData={localData}
-                        onSemanaChange={onSemanaChange}
-                        onCategoriaChange={onCategoriaChange}
-                        onNotasProfesorChange={onNotasProfesorChange}
-                        onSeriesChange={onSeriesChange}
-                        onEsAerobicoChange={onEsAerobicoChange}
-                        onDelete={handleDeleteSaved}
-                        onReplace={onReplaceEj}
-                        onOrdenChange={handleOrdenChange}
-                        orderOptions={orderOptions}
-                        showOrder={!esActivador(localData[ej.id]?.categoria ?? ej.categoria)}
-                        enBloque={!esActivador(localData[ej.id]?.categoria ?? ej.categoria) && esAerobicoGuardado(ej) && ordenesEnBloque.has(ej.orden)}
-                      />
-                    ))}
-
-                    {pending.map((p) => (
-                      <React.Fragment key={p.tempId}>
-                      <tr className="border-l-2 border-l-[var(--primary-color)] bg-[var(--primary-color)]/[0.13] hover:bg-[var(--primary-color)]/[0.22] transition-colors animate-in fade-in slide-in-from-top-2 duration-200" style={CATEGORIA_ROW_STYLE[p.categoria]}>
+                    {filas.map((f, idx) => {
+                      const info = bloqueDeFila[idx]
+                      const enBloque = info.miembros.length >= 2
+                      const tipo = filaTipo(f)
+                      const bloque = enBloque ? { lider: info.lider, span: info.miembros.length, miembros: info.miembros } : null
+                      const nombreBloque = tipo ? `Bloque ${tipoBloqueLabel(tipo)}` : ""
+                      if (f.kind === "saved") {
+                        return (
+                          <ExerciseRow
+                            key={f.key}
+                            ej={f.ej}
+                            localData={localData}
+                            onSemanaChange={onSemanaChange}
+                            onCategoriaChange={onCategoriaChange}
+                            onNotasProfesorChange={onNotasProfesorChange}
+                            onSeriesChange={onSeriesChange}
+                            tipo={tipo}
+                            onTipoChange={(t) => cambiarTipo(f, t)}
+                            onDelete={handleDeleteSaved}
+                            onReplace={onReplaceEj}
+                            onOrdenChange={handleOrdenChange}
+                            orderOptions={orderOptions}
+                            showOrder={!esActivador(filaCategoria(f))}
+                            bloque={bloque}
+                            nombreBloque={nombreBloque}
+                            onSemanaBloque={(semana, field, value) => cambiarSemanaBloque(info.miembros, semana, field, value)}
+                            dosisListId={dosisListId}
+                          />
+                        )
+                      }
+                      const p = f.p
+                      return (
+                      <tr key={f.key} className="border-l-2 border-l-[var(--primary-color)] bg-[var(--primary-color)]/[0.13] hover:bg-[var(--primary-color)]/[0.22] transition-colors animate-in fade-in slide-in-from-top-2 duration-200" style={CATEGORIA_ROW_STYLE[p.categoria]}>
                         {/* Sin reordenar hasta que se guarde: solo el tacho, alineado
                             con la columna de acciones de las filas guardadas. */}
                         <td className="px-1 py-1.5">
@@ -501,7 +559,7 @@ export function DayBlock({
                               </a>
                             )}
                             <span className={nombreEjClass(p.ejercicio.nombre)} title={p.ejercicio.nombre}>{p.ejercicio.nombre}</span>
-                            {!esActivador(p.categoria) && p.es_aerobico && ordenesEnBloque.has(p.orden) && <BloqueBadge />}
+                            {enBloque && tipo && <BloqueBadge tipo={tipo} />}
                           </div>
                         </td>
                         <td className="px-1 py-1.5 text-center">
@@ -509,12 +567,10 @@ export function DayBlock({
                             <OrderSelect orden={p.orden} onOrdenChange={(v) => setPendingOrden(p.tempId, v)} options={orderOptions} />
                           )}
                         </td>
-                        <td className="px-1 py-1.5 text-center" title="Aeróbico">
-                          <Checkbox
-                            checked={p.es_aerobico}
-                            onCheckedChange={(v) => setPendingEsAerobico(p.tempId, v === true)}
-                            className="mx-auto rounded-[3px]"
-                          />
+                        <td className="px-1 py-1.5 text-center">
+                          {esActivador(p.categoria) ? <span className="text-muted-foreground">—</span> : (
+                            <TipoBloqueSelect tipo={p.tipo_bloque} onChange={(t) => cambiarTipo(f, t)} />
+                          )}
                         </td>
                         <td className="px-1 py-1.5 text-center">
                           <SeriesSelect
@@ -524,29 +580,21 @@ export function DayBlock({
                             onCategoriaChange={(v) => setPendingField(p.tempId, "categoria", null, v)}
                           />
                         </td>
-                        {SEMANAS.map((s) => {
-                          const pendingRpe = p.rpe[s] || (s % 2 === 0 ? (p.rpe[s - 1] ?? "") : "")
-                          return (
-                          <td key={s} className="px-1 py-1 align-middle">
-                            <div className="flex gap-1">
-                              <Input
-                                value={p.dosis[s] ?? ""}
-                                onChange={(e) => setPendingField(p.tempId, "dosis", s, e.target.value)}
-                                placeholder="Dosis"
-                                className={DOSIS_INPUT_CLASS}
-                              />
-                              <RpeSelect
-                                value={pendingRpe}
-                                onChange={(v) => setPendingField(p.tempId, "rpe", s, v)}
-                                exerciseName={p.ejercicio.nombre}
-                              />
-                            </div>
-                          </td>
-                          )
-                        })}
+                        {(!bloque || bloque.lider) && (
+                          <DosisCells
+                            getDosis={(s) => p.dosis[s] ?? ""}
+                            getRpe={(s) => p.rpe[s] ?? ""}
+                            onChange={(s, field, value) => (bloque
+                              ? cambiarSemanaBloque(bloque.miembros, s, field, value)
+                              : setPendingField(p.tempId, field === "notas" ? "notas_semana" : field, s, value))}
+                            nombre={bloque ? nombreBloque : p.ejercicio.nombre}
+                            rowSpan={bloque?.span}
+                            listId={bloque ? dosisListId : undefined}
+                          />
+                        )}
                       </tr>
-                      </React.Fragment>
-                    ))}
+                      )
+                    })}
               </tbody>
             </table>
           </div>
@@ -591,8 +639,8 @@ export function DayBlock({
 }
 
 function ExerciseRow({
-  ej, localData, onSemanaChange, onCategoriaChange, onNotasProfesorChange, onSeriesChange, onEsAerobicoChange, onDelete, onReplace,
-  onOrdenChange, orderOptions, showOrder, enBloque,
+  ej, localData, onSemanaChange, onCategoriaChange, onNotasProfesorChange, onSeriesChange, tipo, onTipoChange, onDelete, onReplace,
+  onOrdenChange, orderOptions, showOrder, bloque, nombreBloque, onSemanaBloque, dosisListId,
 }: {
   ej: PlanEjercicio
   localData: Record<number, EjercicioLocal>
@@ -600,17 +648,21 @@ function ExerciseRow({
   onCategoriaChange: (planEjId: number, categoria: string) => void
   onNotasProfesorChange: (planEjId: number, value: string) => void
   onSeriesChange: (planEjId: number, series: number) => void
-  onEsAerobicoChange: (planEjId: number, es_aerobico: boolean) => void
+  tipo: TipoBloque | null
+  onTipoChange: (tipo: TipoBloque | null) => void
   onDelete: (planEjId: number) => void
   onReplace: (planEjId: number) => void
   onOrdenChange: (planEjId: number, orden: number) => void
   orderOptions: OrderOption[]
   showOrder: boolean
-  enBloque: boolean
+  /** Presente cuando el ejercicio está en un bloque de 2+: solo el líder muestra la dosificación. */
+  bloque: { lider: boolean; span: number } | null
+  nombreBloque: string
+  onSemanaBloque: (semana: number, field: "dosis" | "rpe" | "notas", value: string) => void
+  dosisListId: string
 }) {
   const local = localData[ej.id]
   const categoria = local?.categoria ?? ej.categoria
-  const esAerobico = local?.es_aerobico ?? ej.es_aerobico ?? false
 
   return (
     // El verde va por clase: el inline style de ACTIVADOR lo pisa y conserva su color.
@@ -642,7 +694,7 @@ function ExerciseRow({
             </a>
           )}
           <span className={nombreEjClass(ej.ejercicios.nombre)} title={ej.ejercicios.nombre}>{ej.ejercicios.nombre}</span>
-          {enBloque && <BloqueBadge />}
+          {bloque && tipo && <BloqueBadge tipo={tipo} />}
         </div>
       </td>
       <td className="px-1 py-1.5 text-center">
@@ -650,12 +702,10 @@ function ExerciseRow({
           <OrderSelect orden={ej.orden} onOrdenChange={(orden) => onOrdenChange(ej.id, orden)} options={orderOptions} />
         ) : <span className="text-muted-foreground">—</span>}
       </td>
-      <td className="px-1 py-1.5 text-center" title="Aeróbico">
-        <Checkbox
-          checked={esAerobico}
-          onCheckedChange={(v) => onEsAerobicoChange(ej.id, v === true)}
-          className="mx-auto rounded-[3px]"
-        />
+      <td className="px-1 py-1.5 text-center">
+        {showOrder ? (
+          <TipoBloqueSelect tipo={tipo} onChange={onTipoChange} />
+        ) : <span className="text-muted-foreground">—</span>}
       </td>
       <td className="px-1 py-1.5 text-center">
         <SeriesSelect
@@ -665,29 +715,56 @@ function ExerciseRow({
           onCategoriaChange={(v) => onCategoriaChange(ej.id, v)}
         />
       </td>
+      {(!bloque || bloque.lider) && (
+        <DosisCells
+          getDosis={(s) => local?.semanas?.[s]?.dosis ?? ""}
+          getRpe={(s) => local?.semanas?.[s]?.rpe ?? ""}
+          onChange={(s, field, value) => (bloque ? onSemanaBloque(s, field, value) : onSemanaChange(ej.id, s, field, value))}
+          nombre={bloque ? nombreBloque : ej.ejercicios.nombre}
+          rowSpan={bloque?.span}
+          listId={bloque ? dosisListId : undefined}
+        />
+      )}
+    </tr>
+  )
+}
+
+// Las 6 celdas de semanas (dosis + RPE). En un bloque, el líder ocupa todas las filas del bloque.
+function DosisCells({
+  getDosis, getRpe, onChange, nombre, rowSpan, listId,
+}: {
+  getDosis: (semana: number) => string
+  getRpe: (semana: number) => string
+  onChange: (semana: number, field: "dosis" | "rpe" | "notas", value: string) => void
+  nombre: string
+  rowSpan?: number
+  listId?: string
+}) {
+  return (
+    <>
       {SEMANAS.map((s) => {
-        const sem = local?.semanas?.[s]
-        const prevSem = s % 2 === 0 ? local?.semanas?.[s - 1] : undefined
-        const rpeValue = sem?.rpe || (s % 2 === 0 ? (prevSem?.rpe ?? "") : "")
+        // Las semanas pares heredan el RPE de la impar previa.
+        const rpeValue = getRpe(s) || (s % 2 === 0 ? getRpe(s - 1) : "")
         return (
-          <td key={s} className="px-1 py-1 align-middle">
+          <td key={s} rowSpan={rowSpan} className="px-1 py-1 align-middle">
             <div className="flex gap-1">
               <Input
-                value={sem?.dosis ?? ""}
-                onChange={(e) => onSemanaChange(ej.id, s, "dosis", e.target.value)}
+                value={getDosis(s)}
+                onChange={(e) => onChange(s, "dosis", e.target.value)}
                 placeholder="Dosis"
+                list={listId}
                 className={DOSIS_INPUT_CLASS}
               />
               <RpeSelect
                 value={rpeValue}
-                onChange={(v) => onSemanaChange(ej.id, s, "rpe", v)}
-                exerciseName={ej.ejercicios.nombre}
+                onChange={(v) => onChange(s, "rpe", v)}
+                exerciseName={nombre}
               />
             </div>
           </td>
         )
       })}
-    </tr>
+    </>
   )
 }
 
@@ -728,12 +805,28 @@ function SeriesSelect({
   )
 }
 
-// Aeróbico que comparte orden con otros aeróbicos: el alumno lo tilda junto con ellos.
-function BloqueBadge() {
+// Ejercicio que comparte orden y tipo con otros: forman un bloque, el alumno lo tilda de una vez.
+function BloqueBadge({ tipo }: { tipo: TipoBloque }) {
   return (
-    <span className="shrink-0 rounded-sm bg-sky-500/15 px-1 text-[10px] font-semibold uppercase text-sky-600 dark:text-sky-400" title="Bloque aeróbico: el alumno lo marca de una vez">
-      Bloque
+    <span className="shrink-0 rounded-sm bg-sky-500/15 px-1 text-[10px] font-semibold uppercase text-sky-600 dark:text-sky-400" title={`Bloque ${tipoBloqueLabel(tipo)}: una sola dosificación y el alumno lo marca de una vez`}>
+      {tipoBloqueLabel(tipo)}
     </span>
+  )
+}
+
+function TipoBloqueSelect({ tipo, onChange }: { tipo: TipoBloque | null; onChange: (tipo: TipoBloque | null) => void }) {
+  return (
+    <Select value={tipo ?? "none"} onValueChange={(v) => onChange(v === "none" ? null : (v as TipoBloque))}>
+      <SelectTrigger className="h-7 w-[92px] text-xs px-2 mx-auto">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="none"><span className="text-muted-foreground">—</span></SelectItem>
+        {TIPOS_BLOQUE.map((t) => (
+          <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 

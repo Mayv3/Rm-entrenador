@@ -19,6 +19,7 @@ export function DashboardHeader() {
 
   const handleLogout = () => {
     localStorage.removeItem("isAuthenticated");
+    void fetch("/api/login", { method: "DELETE", keepalive: true });
     router.push("/login");
   };
 

@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabase.js";
 import { cache } from "../lib/cache.js";
+import { normalizarBloque } from "../lib/bloques.js";
 import { programarRecap } from "../lib/recapStore.js";
 
 // Claves de cache
@@ -726,7 +727,7 @@ export async function duplicateHoja(req, res) {
         orden: e.orden,
         series: e.series,
         // Las notas del profe no se copian: la hoja nueva arranca sin notas.
-        es_aerobico: e.es_aerobico ?? false,
+        ...normalizarBloque(e),
       })))
       .select("id");
     if (neErr) throw new Error(neErr.message);
@@ -936,8 +937,8 @@ export async function duplicateDia(req, res) {
         categoria: e.categoria,
         orden: e.orden,
         series: e.series,
-        notas_profesor: e.notas_profesor ?? null,
-        es_aerobico: e.es_aerobico ?? false,
+        // Las notas del profe no se copian: el día nuevo arranca sin notas.
+        ...normalizarBloque(e),
       })))
       .select("id");
     if (neErr) throw new Error(neErr.message);
@@ -952,7 +953,6 @@ export async function duplicateDia(req, res) {
           semana: s.semana,
           dosis: s.dosis ?? null,
           rpe: s.rpe ?? null,
-          notas_profesor: s.notas_profesor ?? null,
         })));
       if (nsErr) throw new Error(nsErr.message);
     }
@@ -968,7 +968,7 @@ export async function duplicateDia(req, res) {
 
 export async function addEjercicioADia(req, res) {
   const { diaId } = req.params;
-  const { ejercicio_id, categoria, orden, series, es_aerobico } = req.body;
+  const { ejercicio_id, categoria, orden, series } = req.body;
 
   if (!ejercicio_id) return res.status(400).json({ error: "ejercicio_id es obligatorio" });
 
@@ -980,7 +980,7 @@ export async function addEjercicioADia(req, res) {
       categoria: categoria ?? "",
       orden: orden ?? 0,
       series: series ?? 3,
-      es_aerobico: es_aerobico ?? false,
+      ...normalizarBloque(req.body),
     }])
     .select("*, ejercicios(id, nombre, grupo_muscular, video_url)")
     .single();
@@ -1011,14 +1011,14 @@ export async function addEjercicioADia(req, res) {
 
 export async function updateEjercicioEnDia(req, res) {
   const { planEjId } = req.params;
-  const { categoria, orden, ejercicio_id, series, es_aerobico } = req.body;
+  const { categoria, orden, ejercicio_id, series, es_aerobico, tipo_bloque } = req.body;
 
   const updates = {};
   if (categoria !== undefined) updates.categoria = categoria;
   if (orden !== undefined) updates.orden = orden;
   if (ejercicio_id !== undefined) updates.ejercicio_id = ejercicio_id;
   if (series !== undefined) updates.series = series;
-  if (es_aerobico !== undefined) updates.es_aerobico = es_aerobico;
+  if (es_aerobico !== undefined || tipo_bloque !== undefined) Object.assign(updates, normalizarBloque({ es_aerobico, tipo_bloque }));
 
   if (Object.keys(updates).length === 0) {
     return res.status(400).json({ error: "No hay campos para actualizar" });
@@ -1122,7 +1122,7 @@ export async function addEjerciciosADiaBulk(req, res) {
     categoria: e.categoria ?? "",
     orden: e.orden ?? i,
     series: e.series ?? 3,
-    es_aerobico: e.es_aerobico ?? false,
+    ...normalizarBloque(e),
   }));
 
   const { data: insertedEjs, error: ejError } = await supabase
@@ -1212,12 +1212,12 @@ export async function saveMovilidad(req, res) {
 export async function saveAll(req, res) {
   const { id } = req.params
   const {
-    pendingByDay = {},   // { [diaId]: [{ ejercicio_id, categoria, orden, series, es_aerobico, semanas, notas_profesor }] }
+    pendingByDay = {},   // { [diaId]: [{ ejercicio_id, categoria, orden, series, tipo_bloque, semanas, notas_profesor }] }
     semanas = [],        // [{ planificacion_ejercicio_id, semana, dosis, rpe }]
     categorias = [],     // [{ planificacion_ejercicio_id, categoria }]
     notasProfesor = [],  // [{ planificacion_ejercicio_id, notas_profesor }]
     seriesUpdates = [],  // [{ planificacion_ejercicio_id, series }]
-    esAerobicoUpdates = [], // [{ planificacion_ejercicio_id, es_aerobico }]
+    bloqueUpdates = [],  // [{ planificacion_ejercicio_id, tipo_bloque }]
     deletes = [],        // [planEjId]
     orden = [],          // [{ id, orden }]
   } = req.body
@@ -1236,7 +1236,7 @@ export async function saveAll(req, res) {
         orden: e.orden ?? i,
         series: e.series ?? 3,
         notas_profesor: e.notas_profesor ?? null,
-        es_aerobico: e.es_aerobico ?? false,
+        ...normalizarBloque(e),
       }))
 
       const { data: insertedEjs, error: ejError } = await supabase
@@ -1267,7 +1267,7 @@ export async function saveAll(req, res) {
   }
 
   // 2. Upsert semanas + categorías de ejercicios existentes
-  if (semanas.length > 0 || categorias.length > 0 || notasProfesor.length > 0 || seriesUpdates.length > 0 || esAerobicoUpdates.length > 0) {
+  if (semanas.length > 0 || categorias.length > 0 || notasProfesor.length > 0 || seriesUpdates.length > 0 || bloqueUpdates.length > 0) {
     ops.push((async () => {
       const innerOps = []
       for (const s of semanas) {
@@ -1293,9 +1293,9 @@ export async function saveAll(req, res) {
           supabase.from("planificacion_ejercicios").update({ series: su.series }).eq("id", su.planificacion_ejercicio_id)
         )
       }
-      for (const ea of esAerobicoUpdates) {
+      for (const bu of bloqueUpdates) {
         innerOps.push(
-          supabase.from("planificacion_ejercicios").update({ es_aerobico: ea.es_aerobico }).eq("id", ea.planificacion_ejercicio_id)
+          supabase.from("planificacion_ejercicios").update(normalizarBloque(bu)).eq("id", bu.planificacion_ejercicio_id)
         )
       }
       const results = await Promise.all(innerOps)
@@ -1599,7 +1599,7 @@ export async function getEntrenamientosDia(req, res) {
   const [{ data: sesiones }, { data: estados }, { data: registros }] = await Promise.all([
     supabase
       .from("entrenamiento_sesiones")
-      .select("id, dia_id, semana, estado, hoja_id, planificacion_dias(numero_dia, nombre), planificacion_hojas(nombre)")
+      .select("id, dia_id, semana, estado, hoja_id, iniciado_at, finalizado_at, planificacion_dias(numero_dia, nombre), planificacion_hojas(nombre)")
       .in("id", idsForQuery),
     supabase
       .from("entrenamiento_estado_diario")

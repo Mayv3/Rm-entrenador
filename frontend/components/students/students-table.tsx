@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react"
 import { useMediaQuery } from "@mui/material"
 import { AlertTriangle, Calendar, Edit, Eye, Inbox, Loader2, MessageSquare, MoreHorizontal, MoreVertical, Plus, Search, Siren, SkipForward, StickyNote, Trash2, TrendingUp, Undo2, CheckCircle2, Activity } from "lucide-react"
+import { tipoBloqueLabel } from "@/types/planificaciones"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -451,7 +452,7 @@ function StudentProgresoDialog({
                                   {ej.es_aerobico && (
                                     <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-500/15 text-sky-500 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide">
                                       <Activity className="h-2.5 w-2.5" />
-                                      Aeróbico
+                                      {tipoBloqueLabel(ej.tipo_bloque)}
                                     </span>
                                   )}
                                 </span>
@@ -746,7 +747,7 @@ function StudentMobileCard({
         <div className="flex flex-col gap-1.5">
           <div className="flex gap-1.5">
             <a
-              href={`https://wa.me/${student.telefono.replace(/\D/g, "")}`}
+              href={`https://wa.me/${(student.telefono ?? "").replace(/\D/g, "")}`}
               target="_blank"
               rel="noopener noreferrer"
               className="flex-1 flex items-center justify-center py-2 rounded bg-[var(--primary-color)] text-white hover:bg-green-600 transition-colors"

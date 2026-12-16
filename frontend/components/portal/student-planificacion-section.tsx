@@ -9,7 +9,7 @@ import { ResumenEntrenoDialog } from "@/components/portal/resumen-entreno-dialog
 import { CronometroEnVivo } from "@/components/portal/cronometro-en-vivo"
 import { arrancarCronometro, claveCronometro, frenarCronometro } from "@/lib/cronometro"
 import { Textarea } from "@/components/ui/textarea"
-import { CATEGORIA_ROW_STYLE } from "@/types/planificaciones"
+import { CATEGORIA_ROW_STYLE, tipoBloqueLabel } from "@/types/planificaciones"
 import { setSaveStatus } from "@/lib/save-status"
 import { CardSaveBar } from "@/components/portal/card-save-badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -52,6 +52,7 @@ interface PlanEjercicioPortal {
   orden: number
   series?: number | null
   es_aerobico?: boolean
+  tipo_bloque?: string | null
   ejercicios: {
     id: number
     nombre: string
@@ -538,8 +539,8 @@ export function StudentPlanificacionSection({
     [diaSeleccionado]
   )
 
-  // Bloques aeróbicos: 2+ aeróbicos con el mismo orden se muestran en una sola tarjeta
-  // con un único tilde. Cada ejercicio sigue guardando su propio registro.
+  // Bloques (aeróbico, core, complex, wod, amrap, tabata): 2+ ejercicios de bloque con el mismo orden
+  // se muestran en una sola tarjeta con una sola dosificación y un único tilde. Cada ejercicio sigue guardando su propio registro.
   const bloquesAerobicos = useMemo(() => {
     const porOrden = new Map<number, PlanEjercicioPortal[]>()
     ejerciciosDelDia
@@ -927,6 +928,7 @@ export function StudentPlanificacionSection({
   }, [ejerciciosDelDia, registrosForm, saltadoEjIds])
 
   const allCompleted = allCompletedAuto
+  const cronoVisible = !!inicioCrono && !(allCompleted && !previewPlan)
 
   // Ejercicios sin ningún dato (ni series ni notas, no salteados): candidatos al prompt "¿lo salteaste?"
   const untouchedEjIds = useMemo(
@@ -2078,8 +2080,8 @@ export function StudentPlanificacionSection({
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center gap-2">
-        <div className="flex-1 min-w-0">
+      <div className="flex flex-col items-center gap-2 text-center">
+        <div className="w-full min-w-0">
           <p className="text-sm text-muted-foreground dark:text-zinc-500">
             {previewPlan ? "Vista previa · " : ""}Semana {semanaSeleccionada}
           </p>
@@ -2098,7 +2100,7 @@ export function StudentPlanificacionSection({
               <CheckCircle2 className="h-4 w-4 text-[var(--primary-color)]" />
               Ver resumen
             </button>
-          ) : inicioCrono ? <CronometroEnVivo inicio={inicioCrono} /> : null
+          ) : null
         }
       </div>
 
@@ -2245,13 +2247,16 @@ export function StudentPlanificacionSection({
           </div>
           )}
 
+          {/* Sin wrapper: tiene que ser hijo directo de la sección para seguir fijo en todo el scroll. */}
+          {cronoVisible && <CronometroEnVivo inicio={inicioCrono!} />}
+
           {/* Movilidad */}
           {(hojaActiva?.movilidad ?? []).length > 0 && (() => {
             const movilidad = hojaActiva!.movilidad
             const total = movilidad.length
             const mov = movilidad[movilidadIdx]
             return (
-              <div className="!mt-12 rounded-2xl border border-border dark:border-white/[0.07] bg-muted/30 dark:bg-white/[0.02]">
+              <div className={`${cronoVisible ? "" : "!mt-12 "}rounded-2xl border border-border dark:border-white/[0.07] bg-muted/30 dark:bg-white/[0.02]`}>
                 {/* Header */}
                 <div className="px-4 pt-3 pb-2 border-b border-border dark:border-white/[0.05]">
                   <div className="flex items-center justify-between gap-2">
@@ -2373,7 +2378,7 @@ export function StudentPlanificacionSection({
           {ejerciciosDelDia.length === 0 ? (
             <p className="text-sm text-muted-foreground dark:text-zinc-400 text-center py-8">Este día no tiene ejercicios asignados.</p>
           ) : (
-            <div className={esNico ? "space-y-4" : "space-y-6"}>
+            <div data-lista-ejercicios className={esNico ? "space-y-4" : "space-y-6"}>
               {ejerciciosDelDia.map((ej) => {
             const bloque = bloquesAerobicos.get(ej.id)
             if (bloque) {
@@ -2382,6 +2387,21 @@ export function StudentPlanificacionSection({
               const bloqueIds = bloque.map((b) => b.id)
               const bloqueHecho = bloque.every((b) => !!registrosForm[b.id]?.hecho)
               const bloqueSaltado = bloque.every((b) => saltadoEjIds.has(b.id))
+              // Dosis/RPE: una sola vez por bloque (la carga el profe para todo el bloque; se toma el primer
+              // ejercicio que la tenga). Heredan de la semana impar previa (bloques de 2).
+              const valorBloque = (leer: (s: PlanSemana) => string | number | null | undefined) => {
+                for (const b of bloque) {
+                  const actual = b.semanas.find((s) => s.semana === semanaSeleccionada)
+                  const previa = semanaSeleccionada != null && semanaSeleccionada % 2 === 0
+                    ? b.semanas.find((s) => s.semana === semanaSeleccionada - 1)
+                    : undefined
+                  const v = (actual ? leer(actual) : null) ?? (previa ? leer(previa) : null)
+                  if (v != null && v !== "") return v
+                }
+                return null
+              }
+              const dosisBloque = valorBloque((s) => s.dosis) as string | null
+              const rpeBloque = valorBloque((s) => s.rpe) as number | null
               return (
                 <div
                   key={`bloque-${ej.id}`}
@@ -2390,7 +2410,9 @@ export function StudentPlanificacionSection({
                   className={`rounded-2xl bg-card/50 dark:bg-white/[0.02] overflow-hidden transition-all duration-200 ${bloqueSaltado ? "opacity-60" : ""}`}
                 >
                   <div className="relative flex items-center gap-2 px-4 py-3 bg-primary/10 dark:bg-primary/[0.12]">
-                    <p className="flex-1 min-w-0 text-[17px] font-bold leading-tight text-primary">Bloque aeróbico</p>
+                    <p className="flex-1 min-w-0 text-[17px] font-bold leading-tight text-primary">
+                      {bloque[0].tipo_bloque && bloque[0].tipo_bloque !== "aerobico" ? `Bloque ${tipoBloqueLabel(bloque[0].tipo_bloque)}` : "Bloque aeróbico"}
+                    </p>
                     <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-sky-600 dark:text-sky-400 flex-shrink-0">
                       <Activity className="h-3 w-3" />
                       {bloque.length} ejercicios
@@ -2398,15 +2420,24 @@ export function StudentPlanificacionSection({
                     {!previewPlan && <CardSaveBar ejId={ej.id} />}
                   </div>
 
+                  {(dosisBloque || typeof rpeBloque === "number") && (
+                    <div className="flex items-center gap-4 px-4 py-3 text-sm border-b border-border dark:border-white/[0.06]">
+                      <span className="flex items-center gap-1 text-muted-foreground dark:text-zinc-400">
+                        <Repeat className="h-3.5 w-3.5" />
+                        <span className="font-bold text-foreground dark:text-white">{dosisBloque ?? "—"}</span>
+                      </span>
+                      {typeof rpeBloque === "number" && (
+                        <span className="flex items-center gap-1 text-muted-foreground dark:text-zinc-400">
+                          <Flame className="h-3.5 w-3.5" />
+                          RPE <span className={`font-bold ${rpeColorClass(rpeBloque)}`}>{rpeBloque}</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   <div className="divide-y divide-border dark:divide-white/[0.06]">
                     {bloque.map((b) => {
                       const semana = b.semanas.find((s) => s.semana === semanaSeleccionada)
-                      // Dosis/RPE heredan de la semana impar previa (bloques de 2); la nota no.
-                      const semanaPrev = semanaSeleccionada != null && semanaSeleccionada % 2 === 0
-                        ? b.semanas.find((s) => s.semana === semanaSeleccionada - 1)
-                        : undefined
-                      const dosis = semana?.dosis ?? semanaPrev?.dosis ?? null
-                      const rpe = semana?.rpe ?? semanaPrev?.rpe ?? null
                       const nota = semana?.notas_profesor ?? null
                       return (
                         <div key={b.id} className="px-4 py-3 space-y-1.5">
@@ -2423,20 +2454,6 @@ export function StudentPlanificacionSection({
                               </button>
                             )}
                           </div>
-                          {(dosis || typeof rpe === "number") && (
-                            <div className="flex items-center gap-4 text-sm">
-                              <span className="flex items-center gap-1 text-muted-foreground dark:text-zinc-400">
-                                <Repeat className="h-3.5 w-3.5" />
-                                <span className="font-bold text-foreground dark:text-white">{dosis ?? "—"}</span>
-                              </span>
-                              {typeof rpe === "number" && (
-                                <span className="flex items-center gap-1 text-muted-foreground dark:text-zinc-400">
-                                  <Flame className="h-3.5 w-3.5" />
-                                  RPE <span className={`font-bold ${rpeColorClass(rpe)}`}>{rpe}</span>
-                                </span>
-                              )}
-                            </div>
-                          )}
                           {nota && (
                             <div className="rounded-xl border border-violet-400 dark:border-violet-500/20 bg-violet-100 dark:bg-violet-500/[0.08] px-3 py-2">
                               <p className="text-xs font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-400 mb-1">Nota del profesor · Semana {semanaSeleccionada}</p>

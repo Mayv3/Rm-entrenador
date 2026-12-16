@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog"
 import {
   Clock,
+  Timer,
   Loader2,
   SkipForward,
   RotateCcw,
@@ -25,6 +26,7 @@ import {
   EntrenamientoHoy,
   RegistroHoy,
   ESTADO_FLAGS,
+  formatDuracion,
   AVATAR_CLS,
   CATEGORIA_ORDER,
   EstadoBadge,
@@ -282,11 +284,16 @@ export function HoyDetalle({ entrenamiento, hoy }: { entrenamiento: Entrenamient
           </div>
           <EstadoBadge estado={ev} />
         </div>
-        {(formatHora(entrenamiento.hora) || selectedFlags.length > 0) && (
+        {(formatHora(entrenamiento.hora) || formatDuracion(entrenamiento.sesion) || selectedFlags.length > 0) && (
           <div className="flex items-center gap-3 flex-wrap">
             {formatHora(entrenamiento.hora) && (
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                 <Clock className="h-3 w-3" /> {formatHora(entrenamiento.hora)}
+              </span>
+            )}
+            {formatDuracion(entrenamiento.sesion) && (
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title="Tiempo de entrenamiento">
+                <Timer className="h-3 w-3" /> {formatDuracion(entrenamiento.sesion)}
               </span>
             )}
             {selectedFlags.map(({ key, label, icon: Icon, cls }) => (

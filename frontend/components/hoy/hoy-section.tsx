@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  Timer,
   Dumbbell,
   Clock,
 } from "lucide-react"
@@ -18,6 +19,7 @@ import { queryKeys } from "@/lib/query-keys"
 import {
   EntrenamientoHoy,
   ESTADO_FLAGS,
+  formatDuracion,
   AVATAR_CLS,
   EstadoBadge,
   estadoVista,
@@ -148,6 +150,7 @@ export function HoySection() {
             const ev = estadoVista(ent.sesion?.estado, fecha, hoy)
             const dia = ent.sesion?.planificacion_dias
             const hora = formatHora(ent.hora)
+            const duracion = formatDuracion(ent.sesion)
             const flags = ESTADO_FLAGS.filter((f) => ent.estado_diario?.[f.key])
             const ejerciciosCargados = ent.registros.filter(
               (r) => (r.categoria_snapshot ?? "").toUpperCase() !== "ACTIVADOR"
@@ -181,6 +184,11 @@ export function HoySection() {
                   <span className="inline-flex items-center gap-1.5 tabular-nums">
                     <Clock className="h-3.5 w-3.5" /> {hora ?? "—"}
                   </span>
+                  {duracion && (
+                    <span className="inline-flex items-center gap-1.5 tabular-nums" title="Tiempo de entrenamiento">
+                      <Timer className="h-3.5 w-3.5" /> {duracion}
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1.5 tabular-nums">
                     <Dumbbell className="h-3.5 w-3.5" /> {ejerciciosCargados} {ejerciciosCargados === 1 ? "ejercicio" : "ejercicios"}
                   </span>
