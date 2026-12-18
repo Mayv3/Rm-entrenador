@@ -217,8 +217,8 @@ export function PlanificacionesSection({ initialSearch }: { initialSearch?: stri
 
       {/* Buscador + acciones */}
       {planificaciones.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative flex-1 max-w-sm">
+        <div className="space-y-2">
+          <div className="relative md:max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
             <Input
               placeholder="Buscar por alumno..."
@@ -235,27 +235,29 @@ export function PlanificacionesSection({ initialSearch }: { initialSearch?: stri
             </button>
             )}
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setPlantillasOpen(true)}
-            className="gap-2 h-9"
-          >
-            <FileText className="h-4 w-4" />
-            Plantillas
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setEjerciciosOpen(true)} className="gap-2 h-9">
-            <Dumbbell className="h-4 w-4" />
-            Ejercicios
-          </Button>
-          <Button
-            size="sm"
-            onClick={openCreate}
-            className="fixed bottom-24 right-4 z-50 w-16 h-16 rounded-full gap-1 bg-[var(--primary-color)] hover:bg-[var(--primary-color)] text-white active:scale-90 md:active:scale-95 transition-transform duration-100 md:static md:h-9 md:w-auto md:px-3 md:py-2 md:rounded-md"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Nueva planificación</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPlantillasOpen(true)}
+              className="gap-2 h-9 flex-1 md:flex-none"
+            >
+              <FileText className="h-4 w-4" />
+              Plantillas
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setEjerciciosOpen(true)} className="gap-2 h-9 flex-1 md:flex-none">
+              <Dumbbell className="h-4 w-4" />
+              Ejercicios
+            </Button>
+            <Button
+              size="sm"
+              onClick={openCreate}
+              className="fixed bottom-24 right-4 z-50 w-16 h-16 rounded-full gap-1 bg-[var(--primary-color)] hover:bg-[var(--primary-color)] text-white active:scale-90 md:active:scale-95 transition-transform duration-100 md:static md:h-9 md:w-auto md:px-3 md:py-2 md:rounded-md"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Nueva planificación</span>
+            </Button>
+          </div>
         </div>
       )}
 
