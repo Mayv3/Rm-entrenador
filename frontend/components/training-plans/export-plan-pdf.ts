@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib"
 import type { EjercicioLocal, PendingEjercicio } from "./plan-builder"
-import type { PlanHoja, Planificacion } from "@/types/planificaciones"
+import { PARES_SEMANAS, unirSemanas, type PlanHoja, type Planificacion } from "@/types/planificaciones"
 
 const SEMANAS = [1, 2, 3, 4, 5, 6]
 
@@ -161,12 +161,12 @@ export async function exportPlanToPdf({ plan, hoja, ...state }: ExportArgs) {
   const regular = await pdf.embedFont(StandardFonts.Helvetica)
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
 
-  // Columnas: Ejercicio | Series | Semana 1..6
+  // Columnas: Ejercicio | Series | Semanas 1-2, 3-4, 5-6
   const contentW = PAGE_W - M * 2
   const seriesW = 48
-  const semW = 80
-  const ejW = contentW - seriesW - semW * SEMANAS.length
-  const cols = [ejW, seriesW, ...SEMANAS.map(() => semW)]
+  const semW = 110
+  const ejW = contentW - seriesW - semW * PARES_SEMANAS.length
+  const cols = [ejW, seriesW, ...PARES_SEMANAS.map(() => semW)]
   const colX: number[] = []
   cols.reduce((x, w) => (colX.push(x), x + w), M)
 
@@ -241,7 +241,7 @@ export async function exportPlanToPdf({ plan, hoja, ...state }: ExportArgs) {
     const ty = boxY + 7
     page.drawText("EJERCICIO", { x: colX[0] + 6, y: ty, size: 9, font: bold, color: MUTED })
     center(page, "SERIES", 1, ty, 9, bold, MUTED)
-    SEMANAS.forEach((s, i) => center(page, `SEMANA ${s}`, 2 + i, ty, 9, bold, MUTED))
+    PARES_SEMANAS.forEach(([impar, par], i) => center(page, `SEMANA ${impar}-${par}`, 2 + i, ty, 9, bold, MUTED))
     y -= TABLE_HEAD_H + ROW_GAP
   }
 
@@ -261,8 +261,9 @@ export async function exportPlanToPdf({ plan, hoja, ...state }: ExportArgs) {
     })
     center(page, String(r.series), 1, base + 9, 10.5, regular, fg)
 
-    SEMANAS.forEach((s, i) => {
-      const { dosis, rpe } = r.semanas[s]
+    PARES_SEMANAS.forEach(([impar, par], i) => {
+      const dosis = unirSemanas(r.semanas[impar].dosis, r.semanas[par].dosis)
+      const rpe = unirSemanas(r.semanas[impar].rpe, r.semanas[par].rpe)
       const col = 2 + i
       if (!dosis && !rpe) {
         center(page, "—", col, base + 9, 10, regular, rgb(0.6, 0.6, 0.62))

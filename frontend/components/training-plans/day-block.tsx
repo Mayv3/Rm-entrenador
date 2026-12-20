@@ -10,11 +10,9 @@ import axios from "axios"
 import { useQueryClient } from "@tanstack/react-query"
 import { queryKeys } from "@/lib/query-keys"
 import type { Planificacion, TipoBloque } from "@/types/planificaciones"
-import { CATEGORIA_ROW_STYLE, TIPOS_BLOQUE, tipoBloqueLabel } from "@/types/planificaciones"
+import { CATEGORIA_ROW_STYLE, PARES_SEMANAS, TIPOS_BLOQUE, tipoBloqueLabel } from "@/types/planificaciones"
 import type { PlanDia, PlanEjercicio } from "@/types/planificaciones"
 import type { EjercicioLocal, PendingEjercicio } from "./plan-builder"
-
-const SEMANAS = [1, 2, 3, 4, 5, 6]
 
 const DOSIS_INPUT_CLASS = "h-7 text-xs text-center px-1 placeholder:text-gray-300 min-w-[60px] flex-1"
 const SERIES_SELECT_CLASS = "h-7 w-14 text-xs px-1 shrink-0 mx-auto"
@@ -23,14 +21,8 @@ type OrderOption = { orden: number; label: string }
 
 const esActivador = (categoria: string | null | undefined) => categoria === "ACTIVADOR"
 
-// Nombres de más de 2 palabras colapsan a 2 renglones — solo en mobile (<md).
-// La tabla es table-fixed con min-w-[1150px]: la columna mide ~195px fijos aunque el
-// viewport sea chico, así que el nombre entra en una línea y line-clamp no cortaría nada.
-// El max-w mobile fuerza el wrap; en md+ se libera y vuelve a una sola línea truncada.
-const nombreEjClass = (nombre: string) =>
-  nombre.trim().split(/\s+/).length > 2
-    ? "font-medium min-w-0 flex-1 max-w-[110px] line-clamp-2 leading-tight break-words md:max-w-none md:line-clamp-none md:block md:truncate"
-    : "font-medium block min-w-0 flex-1 truncate"
+// El nombre se ve siempre entero: si no entra, baja de renglón.
+const NOMBRE_EJ_CLASS = "font-medium min-w-0 flex-1 leading-tight break-words"
 
 interface DayBlockProps {
   dia: PlanDia
@@ -228,7 +220,10 @@ export function DayBlock({
       if (field === "dosis" && semana !== null) {
         const newDosis = { ...p.dosis }
         if (semana % 2 === 1) {
-          for (let s = semana; s <= 5; s += 2) newDosis[s] = value
+          for (let s = semana; s <= 5; s += 2) {
+            newDosis[s] = value
+            newDosis[s + 1] = ""
+          }
         } else {
           newDosis[semana] = value
         }
@@ -241,10 +236,12 @@ export function DayBlock({
           let step = 0
           for (let s = semana; s <= 5; s += 2) {
             newRpe[s] = String(Math.min(baseRpe + step, 10))
+            newRpe[s + 1] = ""
             step++
           }
         } else {
           newRpe[semana] = value
+          if (semana % 2 === 1) newRpe[semana + 1] = ""
         }
         return { ...p, rpe: newRpe }
       }
@@ -478,17 +475,17 @@ export function DayBlock({
             <datalist id={dosisListId}>
               {dosisSugeridas.map((d) => <option key={d} value={d} />)}
             </datalist>
-            <table className="w-full table-fixed text-xs min-w-[1150px]">
+            <table className="w-full table-fixed text-xs min-w-[940px]">
               <thead>
                 <tr className="border-b bg-muted/30">
-                  <th className="px-1 py-2 w-[72px]" />
-                  <th className="px-3 py-2 text-left font-medium text-muted-foreground w-[17%]">Ejercicio</th>
-                  <th className="px-1 py-2 text-center font-medium text-muted-foreground w-[58px]">Orden</th>
-                  <th className="px-1 py-2 text-center font-medium text-muted-foreground w-[104px]" title="Tipo de bloque: los ejercicios con el mismo orden y tipo comparten una sola dosificación">Bloque</th>
+                  <th className="px-1 py-2 w-[68px]" />
+                  <th className="px-3 py-2 text-left font-medium text-muted-foreground w-[25%]">Ejercicio</th>
+                  <th className="px-1 py-2 text-center font-medium text-muted-foreground w-[60px]">Orden</th>
+                  <th className="px-1 py-2 text-center font-medium text-muted-foreground w-[108px]" title="Tipo de bloque: los ejercicios con el mismo orden y tipo comparten una sola dosificación">Bloque</th>
                   <th className="px-2 py-2 text-center font-medium text-muted-foreground w-[68px]">Series</th>
-                  {SEMANAS.map((s) => (
-                    <th key={s} className="px-2 py-2 text-center font-medium text-muted-foreground">
-                      Sem. {s}
+                  {PARES_SEMANAS.map(([impar, par]) => (
+                    <th key={impar} className="px-2 py-2 text-center font-medium text-muted-foreground">
+                      Sem. {impar}-{par}
                     </th>
                   ))}
                 </tr>
@@ -496,7 +493,7 @@ export function DayBlock({
               <tbody className="divide-y">
                     {totalCount === 0 && (
                       <tr>
-                        <td colSpan={11} className="px-3 py-6 text-center text-muted-foreground">
+                        <td colSpan={8}className="px-3 py-6 text-center text-muted-foreground">
                           {isActive ? "Hacé click en un ejercicio del panel para agregarlo." : "Seleccioná este día."}
                         </td>
                       </tr>
@@ -558,7 +555,7 @@ export function DayBlock({
                                 <Youtube className="h-3.5 w-3.5" />
                               </a>
                             )}
-                            <span className={nombreEjClass(p.ejercicio.nombre)} title={p.ejercicio.nombre}>{p.ejercicio.nombre}</span>
+                            <span className={NOMBRE_EJ_CLASS}title={p.ejercicio.nombre}>{p.ejercicio.nombre}</span>
                             {enBloque && tipo && <BloqueBadge tipo={tipo} />}
                           </div>
                         </td>
@@ -693,7 +690,7 @@ function ExerciseRow({
               <Youtube className="h-3.5 w-3.5" />
             </a>
           )}
-          <span className={nombreEjClass(ej.ejercicios.nombre)} title={ej.ejercicios.nombre}>{ej.ejercicios.nombre}</span>
+          <span className={NOMBRE_EJ_CLASS}title={ej.ejercicios.nombre}>{ej.ejercicios.nombre}</span>
           {bloque && tipo && <BloqueBadge tipo={tipo} />}
         </div>
       </td>
@@ -729,7 +726,8 @@ function ExerciseRow({
   )
 }
 
-// Las 6 celdas de semanas (dosis + RPE). En un bloque, el líder ocupa todas las filas del bloque.
+// Las 3 celdas de semanas (1-2, 3-4, 5-6): dosis + RPE, se escriben en la impar.
+// En un bloque, el líder ocupa todas las filas del bloque.
 function DosisCells({
   getDosis, getRpe, onChange, nombre, rowSpan, listId,
 }: {
@@ -742,25 +740,35 @@ function DosisCells({
 }) {
   return (
     <>
-      {SEMANAS.map((s) => {
-        // Las semanas pares heredan el RPE de la impar previa.
-        const rpeValue = getRpe(s) || (s % 2 === 0 ? getRpe(s - 1) : "")
+      {PARES_SEMANAS.map(([impar, par]) => {
+        // Planes viejos pueden tener la semana par con un valor propio: se avisa, y editar la celda los iguala.
+        const dosisPar = getDosis(par)
+        const rpePar = getRpe(par)
+        const distinto = [
+          dosisPar && dosisPar !== getDosis(impar) ? dosisPar : "",
+          rpePar && rpePar !== getRpe(impar) ? `RPE ${rpePar}` : "",
+        ].filter(Boolean).join(" · ")
         return (
-          <td key={s} rowSpan={rowSpan} className="px-1 py-1 align-middle">
+          <td key={impar} rowSpan={rowSpan} className="px-1 py-1 align-middle">
             <div className="flex gap-1">
               <Input
-                value={getDosis(s)}
-                onChange={(e) => onChange(s, "dosis", e.target.value)}
+                value={getDosis(impar)}
+                onChange={(e) => onChange(impar, "dosis", e.target.value)}
                 placeholder="Dosis"
                 list={listId}
                 className={DOSIS_INPUT_CLASS}
               />
               <RpeSelect
-                value={rpeValue}
-                onChange={(v) => onChange(s, "rpe", v)}
+                value={getRpe(impar)}
+                onChange={(v) => onChange(impar, "rpe", v)}
                 exerciseName={nombre}
               />
             </div>
+            {distinto && (
+              <p className="mt-0.5 text-center text-[10px] text-orange-600 dark:text-orange-400">
+                Sem. {par}: {distinto}
+              </p>
+            )}
           </td>
         )
       })}
@@ -836,7 +844,8 @@ function OrderSelect({ orden, onOrdenChange, options }: { orden: number; onOrden
   return (
     <Select value={value} onValueChange={(v) => onOrdenChange(Number(v) - 1)}>
       <SelectTrigger className="h-7 w-12 text-xs px-1 mx-auto">
-        <SelectValue />
+        {/* Solo el número; la lista desplegada sigue mostrando los nombres. */}
+        <SelectValue>{value}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (

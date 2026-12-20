@@ -31,6 +31,15 @@ export interface PlanSemana {
   notas_profesor: string | null
 }
 
+// El profe dosifica de a dos semanas. La par se guarda vacía y hereda de la impar.
+export const PARES_SEMANAS = [[1, 2], [3, 4], [5, 6]] as const
+
+/** Valor de una columna unificada. Si la semana par tiene un valor propio distinto, muestra los dos. */
+export function unirSemanas(impar: string | null | undefined, par: string | null | undefined) {
+  if (!par || par === impar) return impar ?? ""
+  return `${impar || "—"} / ${par}`
+}
+
 // Los ejercicios con el mismo `orden` y un tipo de bloque forman un bloque: una sola dosificación
 // para todos y un único tilde del alumno.
 export const TIPOS_BLOQUE = [

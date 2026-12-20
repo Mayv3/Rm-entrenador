@@ -22,7 +22,7 @@ import { MovilidadSection } from "./movilidad-section"
 import { PlanProgresoDialog } from "./plan-progreso-dialog"
 import { exportPlanToPdf } from "./export-plan-pdf"
 import type { Planificacion, Ejercicio, TipoBloque } from "@/types/planificaciones"
-import { CATEGORIA_ROW_STYLE } from "@/types/planificaciones"
+import { CATEGORIA_ROW_STYLE, PARES_SEMANAS, unirSemanas } from "@/types/planificaciones"
 
 
 export type SemanaLocal = { dosis: string; rpe: string; notas: string }
@@ -235,6 +235,8 @@ export function PlanBuilder({ planId, onBack, plantillaId }: PlanBuilderProps) {
         if (semana % 2 === 1) {
           for (let s = semana; s <= 5; s += 2) {
             newSemanas[s] = { ...newSemanas[s], dosis: value }
+            // La par queda vacía para heredar de la impar.
+            newSemanas[s + 1] = { ...newSemanas[s + 1], dosis: "" }
           }
         } else {
           newSemanas[semana] = { ...newSemanas[semana], dosis: value }
@@ -245,10 +247,12 @@ export function PlanBuilder({ planId, onBack, plantillaId }: PlanBuilderProps) {
           let step = 0
           for (let s = semana; s <= 5; s += 2) {
             newSemanas[s] = { ...newSemanas[s], rpe: String(Math.min(baseRpe + step, 10)) }
+            newSemanas[s + 1] = { ...newSemanas[s + 1], rpe: "" }
             step++
           }
         } else {
           newSemanas[semana] = { ...newSemanas[semana], rpe: value }
+          if (semana % 2 === 1) newSemanas[semana + 1] = { ...newSemanas[semana + 1], rpe: "" }
         }
       } else {
         newSemanas[semana] = { ...newSemanas[semana], notas: value }
@@ -1350,7 +1354,7 @@ function PlanPreviewDialog({
                 categoria: p.categoria,
                 semanas: Object.fromEntries(
                   SEMANAS_PREVIEW.map((s) => [s, { dosis: p.dosis[s] ?? "", rpe: p.rpe[s] ?? "" }])
-                ),
+                ) as Record<number, { dosis: string; rpe: string }>,
                 orden: p.orden,
                 isPending: true,
               }))
@@ -1380,9 +1384,9 @@ function PlanPreviewDialog({
                         <thead>
                           <tr className="border-b bg-muted/30">
                             <th className="px-3 py-2 text-left font-medium text-muted-foreground">Ejercicio</th>
-                            {SEMANAS_PREVIEW.map((s) => (
-                              <th key={s} className="px-2 py-2 text-center font-medium text-muted-foreground w-24">
-                                Sem. {s}
+                            {PARES_SEMANAS.map(([impar, par]) => (
+                              <th key={impar} className="px-2 py-2 text-center font-medium text-muted-foreground w-24">
+                                Sem. {impar}-{par}
                               </th>
                             ))}
                           </tr>
@@ -1396,15 +1400,16 @@ function PlanPreviewDialog({
                                   <span className="ml-1.5 text-[10px] font-normal text-orange-500 italic">sin guardar</span>
                                 )}
                               </td>
-                              {SEMANAS_PREVIEW.map((s) => {
-                                const sem = ej.semanas[s]
+                              {PARES_SEMANAS.map(([impar, par]) => {
+                                const dosis = unirSemanas(ej.semanas[impar]?.dosis, ej.semanas[par]?.dosis)
+                                const rpe = unirSemanas(ej.semanas[impar]?.rpe, ej.semanas[par]?.rpe)
                                 return (
-                                  <td key={s} className="px-2 py-2 text-center">
-                                    {sem?.dosis ? (
+                                  <td key={impar} className="px-2 py-2 text-center">
+                                    {dosis ? (
                                       <div className="space-y-0.5">
-                                        <div className="font-medium">{sem.dosis}</div>
-                                        {sem.rpe && (
-                                          <div className="text-[10px] text-muted-foreground">RPE {sem.rpe}</div>
+                                        <div className="font-medium">{dosis}</div>
+                                        {rpe && (
+                                          <div className="text-[10px] text-muted-foreground">RPE {rpe}</div>
                                         )}
                                       </div>
                                     ) : (
