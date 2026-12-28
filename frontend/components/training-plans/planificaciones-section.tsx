@@ -11,14 +11,14 @@ import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Loader } from "@/components/ui/loader"
 import {
-  Plus, Loader2, ClipboardList, Pencil, Trash2,
-  CheckCircle2, Circle, AlertCircle, Search, X, Eye, FileText, MessageCircle, Dumbbell
+  Plus, Loader2, ClipboardList, Trash2,
+  Search, X, Eye, FileText, MessageCircle, Dumbbell
 } from "lucide-react"
 import { PlanBuilder } from "./plan-builder"
 import { PlantillasDialog } from "./plantillas-dialog"
 import { ExerciseListDialog } from "./exercise-list-dialog"
 import { ENCUESTA_CIERRE } from "@/lib/encuesta"
-import type { PlanificacionListItem } from "@/types/planificaciones"
+import { formatFechaPlan, type PlanificacionListItem } from "@/types/planificaciones"
 
 interface Student { id: number; nombre: string; telefono?: string | null }
 
@@ -42,25 +42,20 @@ function abrirWhatsapp(telefono?: string | null) {
   window.open(`https://wa.me/${num}?text=${encodeURIComponent(ENCUESTA_CIERRE)}`, "_blank", "noopener,noreferrer")
 }
 
-const ESTADO_CONFIG: Record<string, { label: string; icon: React.ReactNode; badgeClass: string; accentClass: string }> = {
-  borrador: {
-    label: "Borrador",
-    icon: <Circle className="h-3 w-3" />,
-    badgeClass: "text-muted-foreground bg-muted/80 border border-border/50",
-    accentClass: "bg-muted",
-  },
-  activo: {
-    label: "Activo",
-    icon: <CheckCircle2 className="h-3 w-3" />,
-    badgeClass: "text-[var(--primary-color)] bg-[var(--primary-color)]/10 border border-[var(--primary-color)]/20",
-    accentClass: "bg-[var(--primary-color)]",
-  },
-  finalizado: {
-    label: "Finalizado",
-    icon: <AlertCircle className="h-3 w-3" />,
-    badgeClass: "text-orange-600 bg-orange-50 border border-orange-200 dark:bg-orange-900/20 dark:border-orange-800",
-    accentClass: "bg-orange-400",
-  },
+// Las listas, en el orden en que se muestran.
+const GRUPOS = [
+  { id: "necesita", title: "Necesitan nueva planificación", accent: "bg-gray-400", text: "text-gray-600 dark:text-gray-300", box: "border-gray-400/60 bg-gray-400/10" },
+  { id: "borrador", title: "Borradores o en producción", accent: "bg-yellow-400", text: "text-yellow-700 dark:text-yellow-400", box: "border-yellow-400/60 bg-yellow-400/10" },
+  { id: "activa", title: "Activas", accent: "bg-green-500", text: "text-green-700 dark:text-green-400", box: "border-green-500/50 bg-green-500/10" },
+  { id: "finalizada", title: "Finalizadas o inactivas", accent: "bg-red-500", text: "text-red-600 dark:text-red-400", box: "border-red-500/50 bg-red-500/10" },
+] as const
+type GrupoId = (typeof GRUPOS)[number]["id"]
+
+// El pago manda sobre todo lo demás; el estado guardado no se modifica.
+function grupoDe(p: PlanificacionListItem): GrupoId {
+  if (p.inactivo_por_pago || p.estado === "finalizado") return "finalizada"
+  if (p.necesita_nueva) return "necesita"
+  return p.estado === "activo" ? "activa" : "borrador"
 }
 
 export function PlanificacionesSection({ initialSearch }: { initialSearch?: string | null }) {
@@ -90,6 +85,8 @@ export function PlanificacionesSection({ initialSearch }: { initialSearch?: stri
       const res = await axios.get(`${process.env.NEXT_PUBLIC_URL_BACKEND}/planificaciones`)
       return res.data
     },
+    // Los pagos se cargan en otra pestaña: al volver, las listas tienen que estar al día.
+    refetchOnMount: "always",
   })
 
   const { data: students = [] } = useQuery<Student[]>({
@@ -175,22 +172,12 @@ export function PlanificacionesSection({ initialSearch }: { initialSearch?: stri
   // ─── Lista de planificaciones ───
   if (isLoading) return <Loader />
 
-  // Alumnos que terminaron la última semana del bloque → necesitan nueva planificación.
-  // Se sacan de su grupo normal y se muestran arriba de todo.
   const nombreDe = (p: PlanificacionListItem) =>
     (students.find((s) => s.id === p.alumno_id)?.nombre ?? p.nombre ?? "").toLowerCase()
-  const alfabetico = (a: PlanificacionListItem, b: PlanificacionListItem) =>
-    nombreDe(a).localeCompare(nombreDe(b), "es")
-
-  const necesitanNueva = filtered.filter((p) => p.necesita_nueva).sort(alfabetico)
-  const resto = filtered.filter((p) => !p.necesita_nueva)
-  const borradores = resto.filter((p) => p.estado === "borrador").sort(alfabetico)
-  const activas = resto
-    .filter((p) => p.estado === "activo")
-    .sort((a, b) =>
-      Number(b.casi_completo ?? false) - Number(a.casi_completo ?? false) || alfabetico(a, b))
-  const finalizadas = resto.filter((p) => p.estado === "finalizado").sort(alfabetico)
-  const isSearching = search.trim().length > 0
+  // En Activas, primero las que están por terminar; el resto, alfabético.
+  const ordenadas = [...filtered].sort((a, b) =>
+    Number(b.casi_completo ?? false) - Number(a.casi_completo ?? false) ||
+    nombreDe(a).localeCompare(nombreDe(b), "es"))
 
   return (
     <div className="space-y-5">
@@ -304,40 +291,14 @@ export function PlanificacionesSection({ initialSearch }: { initialSearch?: stri
         </div>
       ) : (
         <div className="space-y-6 pb-24">
-          {/* Si está buscando, muestra flat sin grupos */}
-          {isSearching ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {filtered.map((plan) => (
-                <PlanCard
-                  key={plan.id}
-                  plan={plan}
-                  students={students}
-                  deletingId={deletingId}
-                  onOpen={setActivePlanId}
-                  onDelete={handleDelete}
-                />
-              ))}
-            </div>
-          ) : (
-            <>
-              {necesitanNueva.length > 0 && (
-                <PlanGroup title="Necesitan nueva planificación" count={necesitanNueva.length} plans={necesitanNueva} students={students}
-                  deletingId={deletingId} onOpen={setActivePlanId} onDelete={handleDelete} highlight />
-              )}
-              {activas.length > 0 && (
-                <PlanGroup title="Activas" count={activas.length} plans={activas} students={students}
-                  deletingId={deletingId} onOpen={setActivePlanId} onDelete={handleDelete} />
-              )}
-              {borradores.length > 0 && (
-                <PlanGroup title="Borradores" count={borradores.length} plans={borradores} students={students}
-                  deletingId={deletingId} onOpen={setActivePlanId} onDelete={handleDelete} />
-              )}
-              {finalizadas.length > 0 && (
-                <PlanGroup title="Finalizadas" count={finalizadas.length} plans={finalizadas} students={students}
-                  deletingId={deletingId} onOpen={setActivePlanId} onDelete={handleDelete} />
-              )}
-            </>
-          )}
+          {GRUPOS.map((grupo) => {
+            const plans = ordenadas.filter((p) => grupoDe(p) === grupo.id)
+            if (plans.length === 0) return null
+            return (
+              <PlanGroup key={grupo.id} grupo={grupo} plans={plans} students={students}
+                deletingId={deletingId} onOpen={setActivePlanId} onDelete={handleDelete} />
+            )
+          })}
         </div>
       )}
 
@@ -401,30 +362,28 @@ export function PlanificacionesSection({ initialSearch }: { initialSearch?: stri
 
 // ─── Grupo de planes ──────────────────────────────────────────────────────────
 function PlanGroup({
-  title, count, plans, students, deletingId, onOpen, onDelete, highlight = false,
+  grupo, plans, students, deletingId, onOpen, onDelete,
 }: {
-  title: string
-  count: number
+  grupo: (typeof GRUPOS)[number]
   plans: PlanificacionListItem[]
   students: Student[]
   deletingId: number | null
   onOpen: (id: number) => void
   onDelete: (id: number, nombre: string) => void
-  highlight?: boolean
 }) {
   return (
-    <div className="space-y-2.5">
+    <section className={`space-y-2.5 rounded-xl border p-2 ${grupo.box}`}>
       <div className="flex items-center gap-2">
-        <p className={`text-xs font-semibold uppercase tracking-widest ${highlight ? "text-[var(--primary-color)]" : "text-muted-foreground"}`}>
-          {title}
-        </p>
-        <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${highlight ? "bg-[var(--primary-color)]/15 text-[var(--primary-color)]" : "bg-muted text-muted-foreground"}`}>{count}</span>
+        <span className={`h-2.5 w-2.5 rounded-full ${grupo.accent}`} />
+        <h3 className={`text-xs font-semibold uppercase tracking-widest ${grupo.text}`}>{grupo.title}</h3>
+        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-card text-muted-foreground">{plans.length}</span>
       </div>
-      <div className={`columns-1 sm:columns-2 gap-2 [&>*]:mb-2 [&>*]:break-inside-avoid ${highlight ? "rounded-xl border border-green-400 dark:border-green-700 bg-green-100 dark:bg-green-900/30 animate-pulse p-2" : ""}`}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-start">
         {plans.map((plan) => (
           <PlanCard
             key={plan.id}
             plan={plan}
+            accentClass={grupo.accent}
             students={students}
             deletingId={deletingId}
             onOpen={onOpen}
@@ -432,36 +391,36 @@ function PlanGroup({
           />
         ))}
       </div>
-    </div>
+    </section>
   )
 }
 
 // ─── Card individual ──────────────────────────────────────────────────────────
 function PlanCard({
-  plan, students, deletingId, onOpen, onDelete,
+  plan, accentClass, students, deletingId, onOpen, onDelete,
 }: {
   plan: PlanificacionListItem
+  accentClass: string
   students: Student[]
   deletingId: number | null
   onOpen: (id: number) => void
   onDelete: (id: number, nombre: string) => void
 }) {
   const alumno = students.find((s) => s.id === plan.alumno_id)
-  const estado = ESTADO_CONFIG[plan.estado] ?? ESTADO_CONFIG.borrador
   const hojas = plan.planificacion_hojas ?? []
   const hojaVisible = hojas.find((h) => h.id === plan.hoja_activa_id) ?? hojas[0]
-  const totalHojas = hojas.length
 
   return (
     <div
       onClick={() => onOpen(plan.id)}
-      className={`group flex items-center gap-3 px-3 py-2 rounded-xl border transition-colors cursor-pointer ${
+      className={`group rounded-xl border px-3 py-2 transition-colors cursor-pointer ${
         plan.casi_completo
-          ? "mb-4 bg-green-100 hover:bg-green-200 dark:bg-green-900/30 dark:hover:bg-green-900/40"
+          ? "bg-green-100 hover:bg-green-200 dark:bg-green-900/30 dark:hover:bg-green-900/40"
           : "bg-card hover:bg-muted/50"
       }`}
     >
-      <div className={`shrink-0 h-7 w-1 rounded-full ${estado.accentClass}`} />
+    <div className="flex items-center gap-3">
+      <div className={`shrink-0 h-7 w-1 rounded-full ${accentClass}`} />
       <div className="shrink-0 h-7 w-7 rounded-lg bg-[var(--primary-color)]/10 border border-[var(--primary-color)]/20 flex items-center justify-center">
         <ClipboardList className="h-3.5 w-3.5 text-[var(--primary-color)]" />
       </div>
@@ -473,7 +432,11 @@ function PlanCard({
       </div>
 
       <div className="flex items-center gap-1.5 min-w-0 shrink">
-        {plan.necesita_nueva ? (
+        {plan.inactivo_por_pago ? (
+          <span className="inline-flex items-center text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/30 rounded-full px-1.5 py-0.5 whitespace-nowrap">
+            Sin pago hace +1 mes
+          </span>
+        ) : plan.necesita_nueva ? (
           <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--primary-color)] bg-[var(--primary-color)]/10 border border-[var(--primary-color)]/30 rounded-full px-1.5 py-0.5 max-w-[180px] min-w-0">
             <span className="truncate">Completó la planificación</span>
           </span>
@@ -517,5 +480,23 @@ function PlanCard({
         </Button>
       </div>
     </div>
+      <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[11px] leading-snug">
+        <Dato label="Inicio" value={formatFechaPlan(plan.fecha_inicio)} />
+        <Dato label="Objetivo personal" value={plan.alumnos?.objetivo} />
+        <Dato label="Objetivo del plan" value={plan.objetivo} />
+        <Dato label="Detalle" value={plan.detalle} />
+      </dl>
+    </div>
+  )
+}
+
+function Dato({ label, value }: { label: string; value?: string | null }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className={`line-clamp-2 break-words ${value ? "" : "text-muted-foreground/60"}`} title={value ?? undefined}>
+        {value || "Sin cargar"}
+      </dd>
+    </>
   )
 }

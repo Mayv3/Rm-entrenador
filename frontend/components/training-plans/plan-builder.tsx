@@ -13,6 +13,7 @@ import { ArrowLeft, Plus, Loader2, Save, Eye, EyeOff, Trash2, TrendingUp, AlertT
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
 import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import { PlanCalendarioDialog } from "./plan-calendario-dialog"
 import { DayBlock } from "./day-block"
 import { ExerciseLibraryPanel } from "./exercise-library-panel"
@@ -22,7 +23,7 @@ import { MovilidadSection } from "./movilidad-section"
 import { PlanProgresoDialog } from "./plan-progreso-dialog"
 import { exportPlanToPdf } from "./export-plan-pdf"
 import type { Planificacion, Ejercicio, TipoBloque } from "@/types/planificaciones"
-import { CATEGORIA_ROW_STYLE, PARES_SEMANAS, unirSemanas } from "@/types/planificaciones"
+import { CATEGORIA_ROW_STYLE, PARES_SEMANAS, unirSemanas, AVISO_DOSIFICACION } from "@/types/planificaciones"
 
 
 export type SemanaLocal = { dosis: string; rpe: string; notas: string }
@@ -448,7 +449,7 @@ export function PlanBuilder({ planId, onBack, plantillaId }: PlanBuilderProps) {
     }
   }
 
-  const handleSaveMeta = async (field: "nombre" | "alumno_id" | "estado", value: string | number | null) => {
+  const handleSaveMeta = async (field: "nombre" | "alumno_id" | "estado" | "fecha_inicio" | "objetivo" | "detalle", value: string | number | null) => {
     if (!plan) return
     setSavingMeta(true)
     try {
@@ -814,7 +815,12 @@ export function PlanBuilder({ planId, onBack, plantillaId }: PlanBuilderProps) {
           )}
         </div>
 
+        {!plantillaId && (
+          <PlanDatos key={plan.id} plan={plan} onSave={handleSaveMeta} />
+        )}
       </div>
+
+      <p className="text-xs text-muted-foreground -mt-2">{AVISO_DOSIFICACION}</p>
 
       {/* ─── Tabs de hojas ─── */}
       <div className="flex items-center gap-2 overflow-x-auto md:overflow-visible flex-nowrap md:flex-wrap border-b pb-3 px-0.5 relative">
@@ -1386,7 +1392,7 @@ function PlanPreviewDialog({
                             <th className="px-3 py-2 text-left font-medium text-muted-foreground">Ejercicio</th>
                             {PARES_SEMANAS.map(([impar, par]) => (
                               <th key={impar} className="px-2 py-2 text-center font-medium text-muted-foreground w-24">
-                                Sem. {impar}-{par}
+                                Semanas {impar} y {par}
                               </th>
                             ))}
                           </tr>
@@ -1433,6 +1439,40 @@ function PlanPreviewDialog({
         </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+// Datos del plan: se guardan al salir de cada campo.
+function PlanDatos({ plan, onSave }: {
+  plan: Planificacion
+  onSave: (field: "fecha_inicio" | "objetivo" | "detalle", value: string) => void
+}) {
+  const guardar = (field: "fecha_inicio" | "objetivo" | "detalle") =>
+    (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const value = e.target.value.trim()
+      if (value !== (plan[field] ?? "")) onSave(field, value)
+    }
+  return (
+    <div className="mt-3 grid gap-3 md:grid-cols-[160px_1fr_1fr_1fr]">
+      <div className="space-y-1">
+        <Label htmlFor="plan-fecha" className="text-xs text-muted-foreground">Fecha de inicio</Label>
+        <Input id="plan-fecha" type="date" defaultValue={plan.fecha_inicio ?? ""} onBlur={guardar("fecha_inicio")} className="h-9 text-sm" />
+      </div>
+      <div className="space-y-1">
+        <p className="text-xs text-muted-foreground">Objetivo de la persona</p>
+        <p className="text-sm whitespace-pre-wrap break-words max-h-20 overflow-y-auto" title="Se edita en la ficha del alumno">
+          {plan.alumnos?.objetivo || <span className="text-muted-foreground">Sin cargar en la ficha del alumno</span>}
+        </p>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="plan-objetivo" className="text-xs text-muted-foreground">Objetivo de la planificación</Label>
+        <Textarea id="plan-objetivo" rows={2} defaultValue={plan.objetivo ?? ""} onBlur={guardar("objetivo")} className="text-sm" />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="plan-detalle" className="text-xs text-muted-foreground">Detalle de la planificación</Label>
+        <Textarea id="plan-detalle" rows={2} defaultValue={plan.detalle ?? ""} onBlur={guardar("detalle")} className="text-sm" />
+      </div>
+    </div>
   )
 }
 

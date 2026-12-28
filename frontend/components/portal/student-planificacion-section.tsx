@@ -9,7 +9,7 @@ import { ResumenEntrenoDialog } from "@/components/portal/resumen-entreno-dialog
 import { CronometroEnVivo } from "@/components/portal/cronometro-en-vivo"
 import { arrancarCronometro, claveCronometro, frenarCronometro } from "@/lib/cronometro"
 import { Textarea } from "@/components/ui/textarea"
-import { CATEGORIA_ROW_STYLE, tipoBloqueLabel } from "@/types/planificaciones"
+import { AVISO_DOSIFICACION, CATEGORIA_ROW_STYLE, tipoBloqueLabel } from "@/types/planificaciones"
 import { setSaveStatus } from "@/lib/save-status"
 import { CardSaveBar } from "@/components/portal/card-save-badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -1872,7 +1872,8 @@ export function StudentPlanificacionSection({
         {encuesta}
 
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground dark:text-zinc-500 mb-3">Seleccioná una semana</p>
+          <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground dark:text-zinc-500 mb-1">Seleccioná una semana</p>
+          <p className="text-xs text-muted-foreground dark:text-zinc-500 mb-3">{AVISO_DOSIFICACION}</p>
           <div className="grid grid-cols-2 gap-2.5">
             {Array.from({ length: totalSemanas }, (_, i) => i + 1).map((semana) => {
               const completada = semanaCompletadaMap.get(semana) === true

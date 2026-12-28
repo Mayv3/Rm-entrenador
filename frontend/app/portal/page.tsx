@@ -20,6 +20,7 @@ import { ModeToggle } from "@/components/mode-toggle"
 import { StudentPlanificacionSection } from "@/components/portal/student-planificacion-section"
 import { ManualViewer } from "@/components/manual/manual-viewer"
 import { RMRecap } from "@/components/portal/rm-recap"
+import { SeccionOnline } from "@/components/portal/seccion-online"
 import { SaveStatusIndicator } from "@/components/portal/save-status-indicator"
 import { StudentProfileCustomizer } from "@/components/portal/student-profile-customizer"
 import { supabase } from "@/lib/supabase-client"
@@ -703,6 +704,9 @@ function PortalPageInner() {
         </div>
 
         <RMRecap key={student.id} id={student.id} nombre={student.nombre} preview={isPreview} theme={pinkThemeVars ?? accentThemeVars} />
+
+        {/* Alumnos online: se reconocen por el nombre del plan ("... Online ..."). */}
+        {/online/i.test(latestPayment?.modalidad || student.modalidad || "") && <SeccionOnline />}
 
         {/* Manual de uso */}
         <button

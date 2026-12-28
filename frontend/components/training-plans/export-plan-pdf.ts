@@ -241,7 +241,7 @@ export async function exportPlanToPdf({ plan, hoja, ...state }: ExportArgs) {
     const ty = boxY + 7
     page.drawText("EJERCICIO", { x: colX[0] + 6, y: ty, size: 9, font: bold, color: MUTED })
     center(page, "SERIES", 1, ty, 9, bold, MUTED)
-    PARES_SEMANAS.forEach(([impar, par], i) => center(page, `SEMANA ${impar}-${par}`, 2 + i, ty, 9, bold, MUTED))
+    PARES_SEMANAS.forEach(([impar, par], i) => center(page, `SEMANAS ${impar} y ${par}`, 2 + i, ty, 9, bold, MUTED))
     y -= TABLE_HEAD_H + ROW_GAP
   }
 

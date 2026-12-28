@@ -33,6 +33,11 @@ export interface PlanSemana {
 
 // El profe dosifica de a dos semanas. La par se guarda vacía y hereda de la impar.
 export const PARES_SEMANAS = [[1, 2], [3, 4], [5, 6]] as const
+export const AVISO_DOSIFICACION = "La dosificación es por bloques: semanas 1 y 2, 3 y 4, 5 y 6."
+
+/** "2026-12-28" → "28/12/2026", sin pasar por Date (evita correr el día por la zona horaria). */
+export const formatFechaPlan = (fecha: string | null | undefined) =>
+  fecha ? fecha.slice(0, 10).split("-").reverse().join("/") : "Sin definir"
 
 /** Valor de una columna unificada. Si la semana par tiene un valor propio distinto, muestra los dos. */
 export function unirSemanas(impar: string | null | undefined, par: string | null | undefined) {
@@ -98,7 +103,10 @@ export interface Planificacion {
   semanas: number
   estado: string
   created_at: string
-  alumnos?: { id: number; nombre: string } | null
+  fecha_inicio?: string | null
+  objetivo?: string | null
+  detalle?: string | null
+  alumnos?: { id: number; nombre: string; objetivo?: string | null } | null
   hojas: PlanHoja[]
 }
 
@@ -109,7 +117,12 @@ export interface PlanificacionListItem {
   hoja_activa_id: number | null
   estado: string
   created_at: string
-  alumnos?: { id: number; nombre: string } | null
+  fecha_inicio?: string | null
+  objetivo?: string | null
+  detalle?: string | null
+  alumnos?: { id: number; nombre: string; objetivo?: string | null } | null
+  /** Más de un mes sin pagar. Lo calcula el backend; no es un estado guardado. */
+  inactivo_por_pago?: boolean
   planificacion_hojas?: { id: number; nombre: string; numero: number; estado: string }[]
   necesita_nueva?: boolean
   casi_completo?: boolean

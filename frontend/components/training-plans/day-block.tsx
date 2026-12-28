@@ -485,7 +485,7 @@ export function DayBlock({
                   <th className="px-2 py-2 text-center font-medium text-muted-foreground w-[68px]">Series</th>
                   {PARES_SEMANAS.map(([impar, par]) => (
                     <th key={impar} className="px-2 py-2 text-center font-medium text-muted-foreground">
-                      Sem. {impar}-{par}
+                      Semanas {impar} y {par}
                     </th>
                   ))}
                 </tr>

@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabase.js";
 import { isMembershipExpired } from "../lib/membership.js";
+import { cache } from "../lib/cache.js";
 
 export const getStudentByEmail = async (req, res) => {
   const { email } = req.query;
@@ -243,6 +244,10 @@ export const updateClientSupabase = async (req, res) => {
     if (updateError) {
       throw new Error("No se pudo actualizar el alumno");
     }
+
+    // Las planificaciones cachean el nombre y el objetivo del alumno.
+    cache.del("planificaciones");
+    cache.delByPrefix("plan:");
 
     return res.json({
       success: true,

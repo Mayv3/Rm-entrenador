@@ -115,16 +115,29 @@ export function PlanProgresoDialog({
     if (edits.length === 0) return
     setSavingDiaId(diaId)
     try {
-      await Promise.all(edits.map(({ ejId, semana, edit }) =>
+      const guardar = (ejId: number, semana: number, p: { dosis: string; rpe: string; notas: string }) =>
         axios.put(
           process.env.NEXT_PUBLIC_URL_BACKEND + "/planificaciones/ejercicios/" + ejId + "/semanas/" + semana,
           {
-            dosis: edit.dosis || null,
-            rpe: edit.rpe ? Number(edit.rpe) : null,
-            notas_profesor: edit.notas || null,
+            dosis: p.dosis || null,
+            rpe: p.rpe ? Number(p.rpe) : null,
+            notas_profesor: p.notas || null,
           }
         )
-      ))
+      const ejerciciosDelPlan = plan.hojas.flatMap((h) => h.dias).flatMap((d) => d.ejercicios)
+      // Primero las pares: así la limpieza de abajo no la pisa un guardado en paralelo.
+      await Promise.all(edits.filter((e) => e.semana % 2 === 0).map((e) => guardar(e.ejId, e.semana, e.edit)))
+      await Promise.all(edits.filter((e) => e.semana % 2 === 1).map(async ({ ejId, semana, edit }) => {
+        await guardar(ejId, semana, edit)
+        // La semana par no tiene dosificación propia: al cambiar la impar, si la par tenía un
+        // valor viejo se limpia (conservando su nota) para que vuelva a heredar.
+        const ej = ejerciciosDelPlan.find((e) => e.id === ejId)
+        if (!ej) return
+        const antes = ej.semanas.find((s) => s.semana === semana)
+        const cambio = edit.dosis !== (antes?.dosis ?? "") || edit.rpe !== String(antes?.rpe ?? "")
+        const par = getPrescripcion(ej, semana + 1)
+        if (cambio && (par.dosis || par.rpe)) await guardar(ejId, semana + 1, { ...par, dosis: "", rpe: "" })
+      }))
       queryClient.invalidateQueries({ queryKey: queryKeys.planificacionById(planId) })
       setPrescripcionEdits((prev) => {
         const next = { ...prev }
@@ -377,13 +390,18 @@ export function PlanProgresoDialog({
                                 const registro = sesion ? registroMap.get(`${sesion.id}-${ej.id}`) : null
                                 const borderSemana = semana > 1 ? "border-l-2 border-border" : ""
                                 const presc = getPrescripcion(ej, semana)
+                                // Semanas 2, 4 y 6: muestran la dosificación de la anterior.
+                                const esPar = semana % 2 === 0
+                                const impar = esPar ? getPrescripcion(ej, semana - 1) : null
+                                const dosisVista = presc.dosis || impar?.dosis || ""
+                                const rpeVisto = presc.rpe || impar?.rpe || ""
 
                                 const prescripcionStrip = readOnly ? (
-                                  (presc.dosis || presc.rpe || presc.notas) ? (
+                                  (dosisVista || rpeVisto || presc.notas) ? (
                                     <div className="px-2 pt-1 pb-1 border-b border-border/40 bg-muted/30 flex flex-col gap-0.5">
                                       <div className="flex items-center justify-center gap-2 text-[11px] leading-tight">
-                                        {presc.dosis && <span className="font-semibold text-foreground">{presc.dosis}</span>}
-                                        {presc.rpe && <span className="text-muted-foreground">RPE {presc.rpe}</span>}
+                                        {dosisVista && <span className="font-semibold text-foreground">{dosisVista}</span>}
+                                        {rpeVisto && <span className="text-muted-foreground">RPE {rpeVisto}</span>}
                                       </div>
                                       {presc.notas && (
                                         <span className="text-[10px] text-muted-foreground italic text-center truncate" title={presc.notas}>
@@ -396,6 +414,12 @@ export function PlanProgresoDialog({
                                   )
                                 ) : (
                                   <div className="px-1 pt-1 pb-1 border-b border-border/40 bg-muted/30 flex flex-col gap-1">
+                                    {esPar ? (
+                                      <p className="flex h-7 items-center justify-center gap-2 text-[11px] text-muted-foreground" title={`Misma dosificación que la semana ${semana - 1}`}>
+                                        <span className="font-medium">{dosisVista || "—"}</span>
+                                        {rpeVisto && <span>RPE {rpeVisto}</span>}
+                                      </p>
+                                    ) : (
                                     <div className="flex gap-1">
                                       <Input
                                         value={presc.dosis}
@@ -421,6 +445,7 @@ export function PlanProgresoDialog({
                                         </SelectContent>
                                       </Select>
                                     </div>
+                                    )}
                                     <Input
                                       value={presc.notas}
                                       onChange={(e) => setPrescripcionField(ej.id, semana, "notas", e.target.value, presc)}

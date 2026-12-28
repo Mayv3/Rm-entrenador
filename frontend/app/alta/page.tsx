@@ -29,7 +29,6 @@ const ANTECEDENTES = [
 ]
 
 const OBJETIVOS = [
-  "Entrenamiento de fuerza-salud (recuperación de lesiones)",
   "Entrenamiento de fuerza-estética",
   "Entrenamiento de fuerza-rendimiento deportivo",
 ]

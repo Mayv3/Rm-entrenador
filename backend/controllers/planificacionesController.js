@@ -2,6 +2,7 @@ import { supabase } from "../lib/supabase.js";
 import { cache } from "../lib/cache.js";
 import { normalizarBloque } from "../lib/bloques.js";
 import { programarRecap } from "../lib/recapStore.js";
+import { estaInactivoPorPago } from "../lib/planGrupos.js";
 
 // Claves de cache
 const KEYS = {
@@ -257,7 +258,7 @@ export async function deleteTipoEjercicio(req, res) {
 
 export async function getPlanificaciones(req, res) {
   const cached = cache.get(KEYS.planificaciones)
-  if (cached) return res.json(cached)
+  if (cached) return res.json(await marcarInactivosPorPago(cached))
 
   // IDs de planificaciones que son workspace de plantillas (excluir)
   const { data: workspaceRefs } = await supabase
@@ -268,7 +269,7 @@ export async function getPlanificaciones(req, res) {
 
   let query = supabase
     .from("planificaciones")
-    .select("*, alumnos(id, nombre), planificacion_hojas!planificacion_id(id, nombre, numero, estado, deleted_at)")
+    .select("*, alumnos(id, nombre, objetivo), planificacion_hojas!planificacion_id(id, nombre, numero, estado, deleted_at)")
     .order("created_at", { ascending: false });
 
   if (workspaceIds.length > 0) {
@@ -288,7 +289,37 @@ export async function getPlanificaciones(req, res) {
   await marcarNecesitaNueva(cleaned)
 
   cache.set(KEYS.planificaciones, cleaned)
-  res.json(cleaned);
+  res.json(await marcarInactivosPorPago(cleaned));
+}
+
+// Se resuelve en cada pedido, fuera del cache: depende de los pagos y de la fecha de hoy.
+// Devuelve copias, así el cache nunca guarda la marca.
+async function marcarInactivosPorPago(planes) {
+  const ids = [...new Set(planes.map((p) => p.alumno_id).filter(Boolean))]
+  const pagosPorAlumno = new Map()
+
+  // Paginado: PostgREST corta en 1000 filas y un pago que falte daría un falso inactivo.
+  for (let desde = 0; ids.length > 0; desde += 1000) {
+    const { data, error } = await supabase
+      .from("pagos")
+      .select("alumno_id, fecha_de_vencimiento, modalidad")
+      .in("alumno_id", ids)
+      .order("id", { ascending: true })
+      .range(desde, desde + 999)
+    if (error) {
+      // Sin pagos completos no se manda a nadie a inactivos.
+      console.error("Error leyendo pagos para las planificaciones:", error.message)
+      pagosPorAlumno.clear()
+      break
+    }
+    for (const pago of data) {
+      if (!pagosPorAlumno.has(pago.alumno_id)) pagosPorAlumno.set(pago.alumno_id, [])
+      pagosPorAlumno.get(pago.alumno_id).push(pago)
+    }
+    if (data.length < 1000) break
+  }
+
+  return planes.map((p) => ({ ...p, inactivo_por_pago: estaInactivoPorPago(pagosPorAlumno.get(p.alumno_id)) }))
 }
 
 // Umbrales fijos por semana (no dependen de p.semanas):
@@ -381,7 +412,7 @@ export async function getPlanificacionById(req, res) {
 
   // 1. Plan + hojas en paralelo
   const [planRes, hojasRes] = await Promise.all([
-    supabase.from("planificaciones").select("*, alumnos(id, nombre)").eq("id", id).single(),
+    supabase.from("planificaciones").select("*, alumnos(id, nombre, objetivo)").eq("id", id).single(),
     supabase.from("planificacion_hojas").select("*").eq("planificacion_id", id).is("deleted_at", null).order("numero", { ascending: true }),
   ]);
 
@@ -500,11 +531,20 @@ export async function createPlanificacion(req, res) {
 
 export async function updatePlanificacion(req, res) {
   const { id } = req.params;
-  const { nombre, alumno_id, estado, hoja_activa_id } = req.body;
+  const { nombre, alumno_id, estado, hoja_activa_id, fecha_inicio, objetivo, detalle } = req.body;
+
+  // Lo que no viene en el pedido (undefined) no se toca; antes, cambiar el nombre o el
+  // estado borraba la hoja visible del alumno.
+  const vacioANull = (v) => (v === "" ? null : v);
 
   const { data, error } = await supabase
     .from("planificaciones")
-    .update({ nombre, alumno_id, estado, hoja_activa_id: hoja_activa_id ?? null })
+    .update({
+      nombre, alumno_id, estado, hoja_activa_id,
+      fecha_inicio: vacioANull(fecha_inicio),
+      objetivo: vacioANull(objetivo),
+      detalle: vacioANull(detalle),
+    })
     .eq("id", id)
     .select()
     .single();

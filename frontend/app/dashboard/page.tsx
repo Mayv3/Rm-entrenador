@@ -20,6 +20,7 @@ import { PlanificacionesSection } from "@/components/training-plans/planificacio
 import { BackGuard } from "@/components/back-guard";
 import { useTheme } from "next-themes";
 import { ManualSection } from "@/components/manual/manual-section";
+import { ContenidoOnlineEditor } from "@/components/manual/contenido-online-editor";
 
 function PortalSection({ copied, setCopied }: { copied: boolean; setCopied: (v: boolean) => void }) {
   const [portalUrl, setPortalUrl] = useState("/portal/login");
@@ -205,7 +206,12 @@ export default function Dashboard() {
                         : activeTab === "estadisticas" ? <EstadisticasSection />
                           : activeTab === "planificaciones" ? <PlanificacionesSection />
                             : activeTab === "manual" ? <ManualSection />
-                              : <PortalSection copied={copied} setCopied={setCopied} />
+                              : (
+                              <>
+                                <PortalSection copied={copied} setCopied={setCopied} />
+                                <ContenidoOnlineEditor />
+                              </>
+                            )
           }
         </div>
       </main>
