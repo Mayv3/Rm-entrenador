@@ -79,6 +79,9 @@ interface TurnoAlumno {
   hora: string
 }
 
+// RM Recap oculto por pedido del entrenador. Poner en true para volver a mostrarlo.
+const MOSTRAR_RECAP: boolean = false
+
 // Tema especial pedido para esta alumna puntual: rosa pastel + decoración cute.
 const PINK_THEME_STUDENT_ID = 115
 
@@ -704,7 +707,7 @@ function PortalPageInner() {
           )}
         </div>
 
-        <RMRecap key={student.id} id={student.id} nombre={student.nombre} preview={isPreview} theme={pinkThemeVars ?? accentThemeVars} />
+        {MOSTRAR_RECAP && <RMRecap key={student.id} id={student.id} nombre={student.nombre} preview={isPreview} theme={pinkThemeVars ?? accentThemeVars} />}
 
         {student.online && <SeccionOnline />}
 

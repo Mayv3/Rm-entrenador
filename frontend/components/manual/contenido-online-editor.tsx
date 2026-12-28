@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { queryKeys } from "@/lib/query-keys"
 import { BLOQUES_ONLINE, CONTENIDO_ONLINE_URL, TEXTOS_ONLINE_URL, useContenidoOnline, useTextosOnline, type ContenidoOnline } from "@/lib/contenido-online"
 
-const VACIO = { titulo: "", detalle: "", url: "" }
+const VACIO = { titulo: "", detalle: "", url: "", angulo: "", repeticiones: "" }
 
 /** Dashboard: carga de los tests y videos que ven los alumnos online. */
 export function ContenidoOnlineEditor() {
@@ -124,7 +124,10 @@ function Bloque({ tipo, titulo, vacio, items }: {
 
   const editar = (item: ContenidoOnline) => {
     setEditandoId(item.id)
-    setForm({ titulo: item.titulo, detalle: item.detalle ?? "", url: item.url ?? "" })
+    setForm({
+      titulo: item.titulo, detalle: item.detalle ?? "", url: item.url ?? "",
+      angulo: item.angulo ?? "", repeticiones: item.repeticiones ?? "",
+    })
     setError("")
   }
 
@@ -169,7 +172,15 @@ function Bloque({ tipo, titulo, vacio, items }: {
       <form onSubmit={guardar} className="space-y-2">
         <Input required maxLength={200} placeholder={esVideo ? "Nombre del video" : "Nombre del test"}
           value={form.titulo} onChange={(e) => setForm({ ...form, titulo: e.target.value })} />
-        <Textarea rows={2} maxLength={1000} placeholder="Indicaciones (opcional)"
+        {!esVideo && (
+          <div className="grid grid-cols-2 gap-2">
+            <Input maxLength={100} aria-label="Ángulo de grabación" placeholder="Ángulo (ej: De perfil)"
+              value={form.angulo} onChange={(e) => setForm({ ...form, angulo: e.target.value })} />
+            <Input maxLength={100} aria-label="Repeticiones" placeholder="Repeticiones"
+              value={form.repeticiones} onChange={(e) => setForm({ ...form, repeticiones: e.target.value })} />
+          </div>
+        )}
+        <Textarea rows={2} maxLength={1000} placeholder={esVideo ? "Indicaciones (opcional)" : "Qué tiene que cuidar"}
           value={form.detalle} onChange={(e) => setForm({ ...form, detalle: e.target.value })} />
         <Input type="url" required={esVideo} placeholder={esVideo ? "Link del video" : "Link de ejemplo (opcional)"}
           value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />

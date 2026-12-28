@@ -22,6 +22,11 @@ create table if not exists public.online_contenido (
   created_at timestamptz not null default now()
 );
 
+-- Qué grabar en cada test. `detalle` queda para lo que hay que cuidar.
+alter table public.online_contenido
+  add column if not exists angulo text,
+  add column if not exists repeticiones text;
+
 -- Igual que el resto de las tablas: el backend accede con la publishable key.
 alter table public.online_contenido disable row level security;
 
@@ -48,29 +53,17 @@ with primera_vez as (
   on conflict (id) do nothing
   returning id
 )
-insert into public.online_contenido (tipo, titulo, detalle, url)
-select 'test', t.titulo, t.detalle, t.url
+insert into public.online_contenido (tipo, titulo, detalle, angulo, repeticiones, url)
+select 'test', t.titulo, t.detalle, t.angulo, t.repeticiones, t.url
 from primera_vez,
   (values
-    (1, 'Sentadilla con bastón',
-     'Tratar de bajar sin que los brazos caigan hacia delante. Te vas a grabar de frente y de perfil haciendo 3 repeticiones en cada uno.',
-     'https://www.youtube.com/watch?v=bxgP205oYVI'),
-    (2, 'Bisagra de cadera con bastón',
-     'Tratar de bajar sin perder ningún apoyo de la barra. Te vas a grabar de perfil haciendo 3 repeticiones.',
-     'https://www.youtube.com/watch?v=Y-l6_zmXB6c'),
-    (3, 'Pasaje de hombros con bastón',
-     'Tratar de pasar sin flexionar los codos. Te vas a grabar de frente y de perfil haciendo 3 repeticiones.',
-     'https://www.youtube.com/shorts/GsasJvwAaiQ'),
-    (4, 'Rotaciones de cadera 90-90',
-     'Tratar de no despegar los glúteos del piso. Te vas a grabar en un ángulo de 45° haciendo 3 repeticiones.',
-     'https://www.youtube.com/watch?v=SzEJ5ubXTQc'),
-    (5, 'Rotaciones de columna',
-     'Tratar de que la cadera no se mueva. Te vas a grabar en un ángulo de 45° haciendo 3 repeticiones.',
-     'https://www.youtube.com/shorts/yHTbstQDkKc'),
-    (6, 'Rodilla a pared',
-     'Tratar de no levantar el talón y medir la distancia del pie a la pared. Te vas a grabar de costado haciendo 3 repeticiones.',
-     'https://www.youtube.com/shorts/LVFTX7YlLsI')
-  ) as t(orden, titulo, detalle, url)
+    (1, 'Sentadilla con bastón', 'Tratar de bajar sin que los brazos caigan hacia delante.', 'De frente y de perfil', '3 repeticiones en cada uno', 'https://www.youtube.com/watch?v=bxgP205oYVI'),
+    (2, 'Bisagra de cadera con bastón', 'Tratar de bajar sin perder ningún apoyo de la barra.', 'De perfil', '3 repeticiones', 'https://www.youtube.com/watch?v=Y-l6_zmXB6c'),
+    (3, 'Pasaje de hombros con bastón', 'Tratar de pasar sin flexionar los codos.', 'De frente y de perfil', '3 repeticiones', 'https://www.youtube.com/shorts/GsasJvwAaiQ'),
+    (4, 'Rotaciones de cadera 90-90', 'Tratar de no despegar los glúteos del piso.', 'En un ángulo de 45°', '3 repeticiones', 'https://www.youtube.com/watch?v=SzEJ5ubXTQc'),
+    (5, 'Rotaciones de columna', 'Tratar de que la cadera no se mueva.', 'En un ángulo de 45°', '3 repeticiones', 'https://www.youtube.com/shorts/yHTbstQDkKc'),
+    (6, 'Rodilla a pared', 'Tratar de no levantar el talón y medir la distancia del pie a la pared.', 'De costado', '3 repeticiones', 'https://www.youtube.com/shorts/LVFTX7YlLsI')
+  ) as t(orden, titulo, detalle, angulo, repeticiones, url)
 order by t.orden;
 
 -- Cada alumno es online o presencial (presencial por defecto).

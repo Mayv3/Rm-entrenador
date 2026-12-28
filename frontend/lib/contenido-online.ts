@@ -6,7 +6,10 @@ export interface ContenidoOnline {
   id: number
   tipo: "test" | "video"
   titulo: string
+  /** En los tests: qué hay que cuidar. */
   detalle: string | null
+  angulo?: string | null
+  repeticiones?: string | null
   url: string | null
 }
 

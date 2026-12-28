@@ -19,12 +19,14 @@ function leerItem(body) {
   const titulo = texto(body?.titulo, 200);
   const detalle = texto(body?.detalle, 1000) || null;
   const url = texto(body?.url, 500) || null;
+  const angulo = texto(body?.angulo, 100) || null;
+  const repeticiones = texto(body?.repeticiones, 100) || null;
 
   if (!["test", "video"].includes(tipo) || !titulo) return { error: "Faltan el tipo o el título" };
   // El link se muestra al alumno como <a href>: solo http(s).
   if (url && !/^https?:\/\//i.test(url)) return { error: "El link tiene que empezar con http:// o https://" };
   if (tipo === "video" && !url) return { error: "El video necesita un link" };
-  return { fila: { tipo, titulo, detalle, url } };
+  return { fila: { tipo, titulo, detalle, url, angulo, repeticiones } };
 }
 
 export async function createContenidoOnline(req, res) {
