@@ -47,8 +47,8 @@ with primera_vez as (
   values (
     1,
     'Ejercicios para evaluar tu condición actual',
-    'Los siguientes ejercicios me van a servir para ver tu técnica, control motor y algún déficit que note en distintos patrones de movimientos.',
-    'Una vez que termines los videos me los mandas por wsp, esto me ayudará para saber cómo están asentadas las bases de movilidad y técnica y tendré un mejor punto de partida para evaluar tu condición actual.'
+    'Grabate en cada ejercicio.',
+    ''
   )
   on conflict (id) do nothing
   returning id
@@ -57,12 +57,12 @@ insert into public.online_contenido (tipo, titulo, detalle, angulo, repeticiones
 select 'test', t.titulo, t.detalle, t.angulo, t.repeticiones, t.url
 from primera_vez,
   (values
-    (1, 'Sentadilla con bastón', 'Tratar de bajar sin que los brazos caigan hacia delante.', 'De frente y de perfil', '3 repeticiones en cada uno', 'https://www.youtube.com/watch?v=bxgP205oYVI'),
-    (2, 'Bisagra de cadera con bastón', 'Tratar de bajar sin perder ningún apoyo de la barra.', 'De perfil', '3 repeticiones', 'https://www.youtube.com/watch?v=Y-l6_zmXB6c'),
-    (3, 'Pasaje de hombros con bastón', 'Tratar de pasar sin flexionar los codos.', 'De frente y de perfil', '3 repeticiones', 'https://www.youtube.com/shorts/GsasJvwAaiQ'),
-    (4, 'Rotaciones de cadera 90-90', 'Tratar de no despegar los glúteos del piso.', 'En un ángulo de 45°', '3 repeticiones', 'https://www.youtube.com/watch?v=SzEJ5ubXTQc'),
-    (5, 'Rotaciones de columna', 'Tratar de que la cadera no se mueva.', 'En un ángulo de 45°', '3 repeticiones', 'https://www.youtube.com/shorts/yHTbstQDkKc'),
-    (6, 'Rodilla a pared', 'Tratar de no levantar el talón y medir la distancia del pie a la pared.', 'De costado', '3 repeticiones', 'https://www.youtube.com/shorts/LVFTX7YlLsI')
+    (1, 'Sentadilla con bastón', 'Bajá sin dejar caer los brazos hacia adelante.', 'De frente y de perfil', '3 repeticiones por ángulo', 'https://www.youtube.com/watch?v=bxgP205oYVI'),
+    (2, 'Bisagra de cadera con bastón', 'Bajá sin perder ningún apoyo del bastón.', 'De perfil', '3 repeticiones', 'https://www.youtube.com/watch?v=Y-l6_zmXB6c'),
+    (3, 'Pasaje de hombros con bastón', 'Pasá el bastón sin doblar los codos.', 'De frente y de perfil', '3 repeticiones', 'https://www.youtube.com/shorts/GsasJvwAaiQ'),
+    (4, 'Rotaciones de cadera 90-90', 'Mantené los glúteos en el piso.', 'A 45°', '3 repeticiones', 'https://www.youtube.com/watch?v=SzEJ5ubXTQc'),
+    (5, 'Rotaciones de columna', 'Mantené la cadera quieta.', 'A 45°', '3 repeticiones', 'https://www.youtube.com/shorts/yHTbstQDkKc'),
+    (6, 'Rodilla a pared', 'Sin levantar el talón, medí la distancia del pie a la pared.', 'De costado', '3 repeticiones', 'https://www.youtube.com/shorts/LVFTX7YlLsI')
   ) as t(orden, titulo, detalle, angulo, repeticiones, url)
 order by t.orden;
 
