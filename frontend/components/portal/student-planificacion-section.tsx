@@ -595,15 +595,18 @@ export function StudentPlanificacionSection({
   // prefetcheada/cacheada, se renderiza al instante y el refetch ocurre en background.
   const cargandoSesionInicial = loadingSession && !sessionData
 
-  // El cronómetro arranca al abrir un día que todavía no está completo.
+  // Mientras está la encuesta el alumno todavía no entrena: solo puede mirar la planificación.
+  const checkinPendiente = !checkinMostrado && sessionData?.estado_diario == null && sessionData?.sesion?.estado !== "completado"
+
+  // El cronómetro arranca al pasar la encuesta de un día que todavía no está completo.
   const [inicioCrono, setInicioCrono] = useState<number | null>(null)
   useEffect(() => {
     setInicioCrono(null)
-    if (previewPlan || cargandoSesionInicial || !hojaActiva || !diaSeleccionado || !semanaSeleccionada) return
+    if (previewPlan || checkinPendiente || cargandoSesionInicial || !hojaActiva || !diaSeleccionado || !semanaSeleccionada) return
     if (sessionData?.sesion?.estado === "completado") return
     const clave = claveCronometro(studentId, hojaActiva.id, diaSeleccionado.id, semanaSeleccionada)
     setInicioCrono(arrancarCronometro(clave, !sessionData?.registros?.length))
-  }, [diaSeleccionado?.id, semanaSeleccionada, previewPlan, cargandoSesionInicial]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [diaSeleccionado?.id, semanaSeleccionada, previewPlan, checkinPendiente, cargandoSesionInicial]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (
@@ -2123,7 +2126,7 @@ export function StudentPlanificacionSection({
             </div>
           ))}
         </div>
-      ) : (!checkinMostrado && sessionData?.estado_diario == null && sessionData?.sesion?.estado !== "completado" && !previewPlan) ? (
+      ) : (checkinPendiente && !previewPlan) ? (
         /* ── Check-in inicial ── (no se pregunta si el día ya está completado, ej. saltado) */
         <div className="flex-1 flex flex-col items-center justify-center min-h-[70vh] gap-6 px-4 py-4 pb-24 relative">
           <div className="w-full flex flex-col items-center gap-5">
