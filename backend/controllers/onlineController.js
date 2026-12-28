@@ -11,28 +11,61 @@ export async function getContenidoOnline(_req, res) {
   res.json(data);
 }
 
-export async function createContenidoOnline(req, res) {
-  const { tipo } = req.body ?? {};
-  const titulo = String(req.body?.titulo ?? "").trim().slice(0, 200);
-  const detalle = String(req.body?.detalle ?? "").trim().slice(0, 1000) || null;
-  const url = String(req.body?.url ?? "").trim() || null;
+const texto = (v, largo) => String(v ?? "").trim().slice(0, largo);
 
-  if (!["test", "video"].includes(tipo) || !titulo) {
-    return res.status(400).json({ error: "Faltan el tipo o el título" });
-  }
+// Valida un test o video del body. Devuelve { fila } o { error }.
+function leerItem(body) {
+  const tipo = body?.tipo;
+  const titulo = texto(body?.titulo, 200);
+  const detalle = texto(body?.detalle, 1000) || null;
+  const url = texto(body?.url, 500) || null;
+
+  if (!["test", "video"].includes(tipo) || !titulo) return { error: "Faltan el tipo o el título" };
   // El link se muestra al alumno como <a href>: solo http(s).
-  if (url && !/^https?:\/\//i.test(url)) {
-    return res.status(400).json({ error: "El link tiene que empezar con http:// o https://" });
-  }
-  if (tipo === "video" && !url) return res.status(400).json({ error: "El video necesita un link" });
+  if (url && !/^https?:\/\//i.test(url)) return { error: "El link tiene que empezar con http:// o https://" };
+  if (tipo === "video" && !url) return { error: "El video necesita un link" };
+  return { fila: { tipo, titulo, detalle, url } };
+}
+
+export async function createContenidoOnline(req, res) {
+  const { fila, error: invalido } = leerItem(req.body);
+  if (invalido) return res.status(400).json({ error: invalido });
+
+  const { data, error } = await supabase.from("online_contenido").insert([fila]).select().single();
+  if (error) return res.status(500).json({ error: error.message });
+  res.status(201).json(data);
+}
+
+export async function updateContenidoOnline(req, res) {
+  const { fila, error: invalido } = leerItem(req.body);
+  if (invalido) return res.status(400).json({ error: invalido });
 
   const { data, error } = await supabase
     .from("online_contenido")
-    .insert([{ tipo, titulo, detalle, url }])
+    .update(fila)
+    .eq("id", req.params.id)
     .select()
     .single();
   if (error) return res.status(500).json({ error: error.message });
-  res.status(201).json(data);
+  res.json(data);
+}
+
+export async function getTextosOnline(_req, res) {
+  const { data, error } = await supabase.from("online_textos").select("titulo, intro, cierre").eq("id", 1).maybeSingle();
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data ?? { titulo: "", intro: "", cierre: "" });
+}
+
+export async function saveTextosOnline(req, res) {
+  const fila = {
+    id: 1,
+    titulo: texto(req.body?.titulo, 200),
+    intro: texto(req.body?.intro, 2000),
+    cierre: texto(req.body?.cierre, 2000),
+  };
+  const { error } = await supabase.from("online_textos").upsert(fila);
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ ok: true });
 }
 
 export async function deleteContenidoOnline(req, res) {

@@ -36,6 +36,8 @@ export const crearSolicitud = async (req, res) => {
     return res.status(400).json({ message: "La fecha de nacimiento no es válida." });
   }
 
+  solicitud.online = req.body?.online === true;
+
   // Ficha de diagnóstico completa: lista de { pregunta, respuesta }.
   const respuestas = Array.isArray(req.body?.respuestas) ? req.body.respuestas : [];
   solicitud.respuestas = respuestas
@@ -123,6 +125,7 @@ export const aprobarSolicitud = async (req, res) => {
       contacto_emergencia_telefono: solicitud.contacto_emergencia_telefono,
       salud: solicitud.salud,
       objetivo: solicitud.objetivo,
+      online: solicitud.online === true,
       fecha_de_inicio: hoyArgentina(),
     }])
     .select("id")

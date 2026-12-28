@@ -15,6 +15,7 @@ export const queryKeys = {
   tiposEjercicio: ["tiposEjercicio"] as const,
   planificaciones: ["planificaciones"] as const,
   contenidoOnline: ["contenidoOnline"] as const,
+  textosOnline: ["textosOnline"] as const,
   planificacionById: (id: number) => ["planificacion", id] as const,
   plantillas: ["plantillas"] as const,
   plantillaById: (id: number) => ["plantilla", id] as const,

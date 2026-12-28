@@ -42,6 +42,7 @@ const getEmptyForm = () => ({
   emergencyPhone: "",
   salud: "",
   objetivo: "",
+  online: false,
 })
 
 export function AddStudentDialog({ open, onOpenChange, onStudentAdded }: AddStudentDialogProps) {
@@ -113,6 +114,20 @@ export function AddStudentDialog({ open, onOpenChange, onStudentAdded }: AddStud
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            {/* Presencial u online */}
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Entrena</Label>
+              <Select value={formData.online ? "online" : "presencial"} onValueChange={(v) => setFormData((p) => ({ ...p, online: v === "online" }))}>
+                <SelectTrigger className="h-9 w-full" aria-label="Entrena">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="presencial">Presencial</SelectItem>
+                  <SelectItem value="online">Online</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             {/* WhatsApp + Email */}

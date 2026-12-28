@@ -46,6 +46,7 @@ interface Student {
   contacto_emergencia_telefono?: string | null
   salud?: string | null
   objetivo?: string | null
+  online?: boolean
   status?: string
   fecha_de_vencimiento?: string
 }
@@ -711,7 +712,7 @@ function StudentMobileCard({
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
             <CardTitle className="truncate">{student.nombre}</CardTitle>
-            <CardDescription className="text-base mt-0.5">{student.modalidad}</CardDescription>
+            <CardDescription className="text-base mt-0.5">{student.modalidad} · {student.online ? "Online" : "Presencial"}</CardDescription>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <StatusBadgeMobile status={student.status} fechaVencimiento={student.fecha_de_vencimiento} />
@@ -862,6 +863,7 @@ export function StudentsTable() {
           const matchesSearch =
             s.nombre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
             s.modalidad?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            (s.online ? "online" : "presencial").includes(searchTerm.toLowerCase()) ||
             s.telefono?.includes(searchTerm) ||
             s.status?.toLowerCase().includes(searchTerm.toLowerCase())
           const matchesStatus =
@@ -904,6 +906,10 @@ export function StudentsTable() {
           {value}
         </span>
       ),
+    },
+    {
+      field: "online", headerName: "Entrena", flex: 0.6, minWidth: 100,
+      valueGetter: (value) => (value ? "Online" : "Presencial"),
     },
     {
       field: "fecha_de_nacimiento", headerName: "Nacimiento", flex: 0.9, minWidth: 120,

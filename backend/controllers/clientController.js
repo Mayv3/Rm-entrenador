@@ -66,7 +66,8 @@ export const addClientSupabase = async (req, res) => {
         emergencyName,
         emergencyPhone,
         salud,
-        objetivo
+        objetivo,
+        online
       } = clientData;
 
       const newClient = {
@@ -83,6 +84,7 @@ export const addClientSupabase = async (req, res) => {
         contacto_emergencia_telefono: emergencyPhone || null,
         salud: salud || null,
         objetivo: objetivo || null,
+        online: online === true,
       };
 
       const { data, error } = await supabase
@@ -217,7 +219,8 @@ export const updateClientSupabase = async (req, res) => {
       emergencyName,
       emergencyPhone,
       salud,
-      objetivo
+      objetivo,
+      online
     } = clientData;
 
     const updatedClient = {
@@ -234,6 +237,8 @@ export const updateClientSupabase = async (req, res) => {
       contacto_emergencia_telefono: emergencyPhone || null,
       salud: salud || null,
       objetivo: objetivo || null,
+      // Si el pedido no lo trae, no se toca.
+      online: typeof online === "boolean" ? online : undefined,
     };
 
     const { error: updateError } = await supabase

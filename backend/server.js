@@ -26,7 +26,7 @@ import {
   getPlantillas, getPlantillaById, createPlantilla, updatePlantilla, deletePlantilla, asignarPlantilla, syncPlantilla, hidratarPlantilla,
 } from "./controllers/plantillasController.js";
 import { crearSolicitud, getSolicitudes, aprobarSolicitud, rechazarSolicitud } from "./controllers/solicitudesController.js";
-import { getContenidoOnline, createContenidoOnline, deleteContenidoOnline } from "./controllers/onlineController.js";
+import { getContenidoOnline, createContenidoOnline, updateContenidoOnline, deleteContenidoOnline, getTextosOnline, saveTextosOnline } from "./controllers/onlineController.js";
 import { getManual, saveManual, createCapitulo, updateCapitulo, deleteCapitulo } from "./controllers/manualController.js";
 
 import multer from "multer"
@@ -221,7 +221,10 @@ app.delete("/manual/capitulos/:id", deleteCapitulo);
 // Alumnos online: tests pedidos y videos del gym
 app.get("/online-contenido", getContenidoOnline);
 app.post("/online-contenido", createContenidoOnline);
+app.put("/online-contenido/:id", updateContenidoOnline);
 app.delete("/online-contenido/:id", deleteContenidoOnline);
+app.get("/online-textos", getTextosOnline);
+app.put("/online-textos", saveTextosOnline);
 
 // Portal alumno: planificacion + carga de entrenamiento (sin cache)
 const noStore = (_req, res, next) => {

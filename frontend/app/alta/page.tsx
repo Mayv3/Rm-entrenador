@@ -45,6 +45,7 @@ const EMPTY_FORM = {
   email: "",
   fecha_de_nacimiento: "",
   sexo: "",
+  entrena: "",
   contacto_emergencia_nombre: "",
   contacto_emergencia_telefono: "",
   rutina: "",
@@ -161,6 +162,7 @@ export default function AltaPage() {
         email: form.email,
         fecha_de_nacimiento: form.fecha_de_nacimiento,
         sexo: form.sexo,
+        online: form.entrena === "Online",
         contacto_emergencia_nombre: form.contacto_emergencia_nombre,
         contacto_emergencia_telefono: form.contacto_emergencia_telefono,
         // Resumen que queda en la ficha del alumno; el detalle completo va en `respuestas`.
@@ -290,6 +292,15 @@ export default function AltaPage() {
 
           {paso === 4 && (
             <Seccion numero={4} titulo={PASOS[3]}>
+              <Pregunta titulo="¿Vas a entrenar online o presencial?">
+                <div className="grid grid-cols-2 gap-2">
+                  {["Presencial", "Online"].map((m) => (
+                    <Opcion key={m} type="radio" name="entrena" value={m} required checked={form.entrena === m} onChange={handleChange}>
+                      {m}
+                    </Opcion>
+                  ))}
+                </div>
+              </Pregunta>
               <div className="grid gap-2">
                 <Label htmlFor="actividad">¿Estás entrenando o haciendo algún tipo de actividad? ¿Cuál?</Label>
                 <Input id="actividad" name="actividad" value={form.actividad} onChange={handleChange} maxLength={300} required />

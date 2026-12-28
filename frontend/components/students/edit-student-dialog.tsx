@@ -34,6 +34,7 @@ interface Student {
   contacto_emergencia_telefono?: string | null;
   salud?: string | null;
   objetivo?: string | null;
+  online?: boolean;
 }
 
 interface EditStudentDialogProps {
@@ -63,6 +64,7 @@ export function EditStudentDialog({ open, onOpenChange, student, onStudentUpdate
     emergencyPhone: "",
     salud: "",
     objetivo: "",
+    online: false,
   })
   const [isLoading, setIsLoading] = useState(false)
 
@@ -97,6 +99,7 @@ export function EditStudentDialog({ open, onOpenChange, student, onStudentUpdate
         emergencyPhone: student.contacto_emergencia_telefono || "",
         salud: student.salud || "",
         objetivo: student.objetivo || "",
+        online: student.online === true,
       })
     }
   }, [student])
@@ -161,6 +164,20 @@ export function EditStudentDialog({ open, onOpenChange, student, onStudentUpdate
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            {/* Presencial u online */}
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Entrena</Label>
+              <Select value={formData.online ? "online" : "presencial"} onValueChange={(v) => setFormData((p) => ({ ...p, online: v === "online" }))}>
+                <SelectTrigger className="h-9 w-full" aria-label="Entrena">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="presencial">Presencial</SelectItem>
+                  <SelectItem value="online">Online</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             {/* WhatsApp + Email */}

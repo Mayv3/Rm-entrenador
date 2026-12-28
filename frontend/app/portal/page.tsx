@@ -51,6 +51,7 @@ interface Student {
   habitos_link?: string | null
   theme_color?: string | null
   avatar_path?: string | null
+  online?: boolean
 }
 
 interface Payment {
@@ -705,8 +706,7 @@ function PortalPageInner() {
 
         <RMRecap key={student.id} id={student.id} nombre={student.nombre} preview={isPreview} theme={pinkThemeVars ?? accentThemeVars} />
 
-        {/* Alumnos online: se reconocen por el nombre del plan ("... Online ..."). */}
-        {/online/i.test(latestPayment?.modalidad || student.modalidad || "") && <SeccionOnline />}
+        {student.online && <SeccionOnline />}
 
         {/* Manual de uso */}
         <button

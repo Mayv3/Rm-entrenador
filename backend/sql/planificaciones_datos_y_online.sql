@@ -25,5 +25,78 @@ create table if not exists public.online_contenido (
 -- Igual que el resto de las tablas: el backend accede con la publishable key.
 alter table public.online_contenido disable row level security;
 
+-- Título, intro y cierre de los tests: una sola fila, también editable desde el dashboard.
+create table if not exists public.online_textos (
+  id int primary key default 1 check (id = 1),
+  titulo text not null default '',
+  intro text not null default '',
+  cierre text not null default ''
+);
+
+alter table public.online_textos disable row level security;
+
+-- Contenido inicial (documento del entrenador). Se carga una sola vez: la fila de textos
+-- marca que ya se hizo, así volver a correr esto no pisa ediciones ni revive lo borrado.
+with primera_vez as (
+  insert into public.online_textos (id, titulo, intro, cierre)
+  values (
+    1,
+    'Ejercicios para evaluar tu condición actual',
+    'Los siguientes ejercicios me van a servir para ver tu técnica, control motor y algún déficit que note en distintos patrones de movimientos.',
+    'Una vez que termines los videos me los mandas por wsp, esto me ayudará para saber cómo están asentadas las bases de movilidad y técnica y tendré un mejor punto de partida para evaluar tu condición actual.'
+  )
+  on conflict (id) do nothing
+  returning id
+)
+insert into public.online_contenido (tipo, titulo, detalle, url)
+select 'test', t.titulo, t.detalle, t.url
+from primera_vez,
+  (values
+    (1, 'Sentadilla con bastón',
+     'Tratar de bajar sin que los brazos caigan hacia delante. Te vas a grabar de frente y de perfil haciendo 3 repeticiones en cada uno.',
+     'https://www.youtube.com/watch?v=bxgP205oYVI'),
+    (2, 'Bisagra de cadera con bastón',
+     'Tratar de bajar sin perder ningún apoyo de la barra. Te vas a grabar de perfil haciendo 3 repeticiones.',
+     'https://www.youtube.com/watch?v=Y-l6_zmXB6c'),
+    (3, 'Pasaje de hombros con bastón',
+     'Tratar de pasar sin flexionar los codos. Te vas a grabar de frente y de perfil haciendo 3 repeticiones.',
+     'https://www.youtube.com/shorts/GsasJvwAaiQ'),
+    (4, 'Rotaciones de cadera 90-90',
+     'Tratar de no despegar los glúteos del piso. Te vas a grabar en un ángulo de 45° haciendo 3 repeticiones.',
+     'https://www.youtube.com/watch?v=SzEJ5ubXTQc'),
+    (5, 'Rotaciones de columna',
+     'Tratar de que la cadera no se mueva. Te vas a grabar en un ángulo de 45° haciendo 3 repeticiones.',
+     'https://www.youtube.com/shorts/yHTbstQDkKc'),
+    (6, 'Rodilla a pared',
+     'Tratar de no levantar el talón y medir la distancia del pie a la pared. Te vas a grabar de costado haciendo 3 repeticiones.',
+     'https://www.youtube.com/shorts/LVFTX7YlLsI')
+  ) as t(orden, titulo, detalle, url)
+order by t.orden;
+
+-- Cada alumno es online o presencial (presencial por defecto).
+alter table public.solicitudes_alta
+  add column if not exists online boolean not null default false;
+
+-- Los que ya estaban: online solo si hoy su plan dice "Online" (el del último pago de plan o,
+-- sin pagos, el de la ficha). El bloque corre una sola vez, al crear la columna, así no pisa
+-- lo que se cambie después.
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'alumnos' and column_name = 'online'
+  ) then
+    alter table public.alumnos add column online boolean not null default false;
+
+    update public.alumnos a set online = true
+    where coalesce(
+      (select p.modalidad from public.pagos p
+        where p.alumno_id = a.id and coalesce(p.modalidad, '') not like 'Servicio:%'
+        order by p.fecha_de_pago desc nulls last, p.id desc limit 1),
+      a.modalidad
+    ) ilike '%online%';
+  end if;
+end $$;
+
 -- Que la API vea las columnas y la tabla nuevas sin esperar.
 notify pgrst, 'reload schema';

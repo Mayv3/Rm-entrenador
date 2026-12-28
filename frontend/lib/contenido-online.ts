@@ -12,6 +12,20 @@ export interface ContenidoOnline {
 
 export const CONTENIDO_ONLINE_URL = `${process.env.NEXT_PUBLIC_URL_BACKEND}/online-contenido`
 
+export interface TextosOnline {
+  titulo: string
+  intro: string
+  cierre: string
+}
+
+export const TEXTOS_ONLINE_URL = `${process.env.NEXT_PUBLIC_URL_BACKEND}/online-textos`
+
+export const useTextosOnline = () =>
+  useQuery<TextosOnline>({
+    queryKey: queryKeys.textosOnline,
+    queryFn: () => axios.get<TextosOnline>(TEXTOS_ONLINE_URL).then((r) => r.data),
+  })
+
 export const BLOQUES_ONLINE = [
   { tipo: "test", titulo: "Tests que te pide tu entrenador", vacio: "Todavía no hay tests cargados." },
   { tipo: "video", titulo: "Videos del gym", vacio: "Todavía no hay videos cargados." },

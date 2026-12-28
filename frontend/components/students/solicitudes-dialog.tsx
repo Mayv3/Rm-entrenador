@@ -20,6 +20,7 @@ export interface Solicitud {
   email: string
   fecha_de_nacimiento: string
   sexo: string
+  online?: boolean
   contacto_emergencia_nombre: string
   contacto_emergencia_telefono: string
   salud: string | null
@@ -80,6 +81,7 @@ function SolicitudCard({ solicitud }: { solicitud: Solicitud }) {
         <Dato label="Email" value={solicitud.email} />
         <Dato label="Nacimiento" value={formatDate(solicitud.fecha_de_nacimiento)} />
         <Dato label="Sexo" value={solicitud.sexo} />
+        <Dato label="Entrena" value={solicitud.online ? "Online" : "Presencial"} />
         <Dato label="Emergencia" value={solicitud.contacto_emergencia_nombre} />
         <Dato label="Tel. emergencia" value={solicitud.contacto_emergencia_telefono} />
         <div className="col-span-2"><Dato label="Salud" value={solicitud.salud} /></div>
