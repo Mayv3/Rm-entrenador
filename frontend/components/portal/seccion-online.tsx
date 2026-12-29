@@ -4,7 +4,7 @@ import { useRef, useState } from "react"
 import "@fontsource/anton/latin.css"
 import { ChevronLeft, ChevronRight, Play, Send } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
-import { BLOQUES_ONLINE, useContenidoOnline, useTextosOnline, type ContenidoOnline } from "@/lib/contenido-online"
+import { BLOQUES_ONLINE, urlSegura, useContenidoOnline,useTextosOnline, type ContenidoOnline } from "@/lib/contenido-online"
 
 const WHATSAPP_URL = "https://wa.me/543516671026"
 // El verde de la marca oscurecido: el texto blanco encima se lee bien en los dos temas.
@@ -17,12 +17,14 @@ const youtubeId = (url: string) => url.match(/(?:v=|youtu\.be\/|shorts\/|embed\/
 /** Miniatura del video; toda la imagen es el link. Reserva su lugar antes de cargar. */
 function Miniatura({ url, titulo, test = false }: { url: string; titulo: string; test?: boolean }) {
   const [rota, setRota] = useState(false)
-  const id = youtubeId(url)
+  const href = urlSegura(url)
+  const id = href && youtubeId(href)
   const play = test
     ? "h-11 w-11 bg-black/80 text-white group-hover:bg-black"
     : `h-14 w-14 transition-transform group-hover:scale-105 group-active:scale-95 ${LLENO}`
+  if (!href) return null
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Ver video: ${titulo}`}
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Ver video: ${titulo}`}
       className={`group relative block aspect-video overflow-hidden bg-zinc-900 ${test ? "focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-white" : "rounded-lg"} ${FOCO}`}>
       {id && !rota && (
         <img src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} alt="" loading="lazy" onError={() => setRota(true)}

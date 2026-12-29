@@ -13,6 +13,16 @@ export interface ContenidoOnline {
   url: string | null
 }
 
+/** La URL guardada solo si es http o https: la tabla se puede escribir sin pasar por el backend. */
+export function urlSegura(url?: string | null): string | null {
+  try {
+    const u = new URL(url ?? "")
+    return u.protocol === "http:" || u.protocol === "https:" ? u.href : null
+  } catch {
+    return null
+  }
+}
+
 export const CONTENIDO_ONLINE_URL = `${process.env.NEXT_PUBLIC_URL_BACKEND}/online-contenido`
 
 export interface TextosOnline {
